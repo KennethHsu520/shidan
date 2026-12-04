@@ -1,0 +1,29 @@
+name: 連線測試
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          NOW=$(date +%s); F=$((NOW-14*86400))
+          g() { curl -s -m 15 -D /tmp/h -o /tmp/o "$1"; echo "== $1"; grep -i "^HTTP\|x-gate-ratelimit" /tmp/h; python3 - <<'P'
+          import json
+          try:
+            d=json.load(open('/tmp/o'))
+            if isinstance(d,list): print('rows',len(d), 'first', json.dumps(d[0])[:160] if d else '', 'last', json.dumps(d[-1])[:160] if d else '')
+            else: print(json.dumps(d)[:300])
+          except Exception as e: print('ERR', open('/tmp/o').read()[:300])
+          P
+          }
+          g "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=BTC_USDT&interval=1h&limit=500"
+          g "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=BTC_USDT&interval=1h&limit=100&from=$F"
+          g "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=PEPE_USDT&interval=1h&limit=3"
+          g "https://api.gateio.ws/api/v4/futures/usdt/funding_rate?contract=BTC_USDT&limit=100"
+          g "https://api.gateio.ws/api/v4/futures/usdt/liq_orders?from=$((NOW-120))&limit=1000"
+          g "https://api.gateio.ws/api/v4/futures/usdt/liq_orders?limit=1000"
+          curl -s -m 20 -o /tmp/o "https://api.gateio.ws/api/v4/futures/usdt/tickers"; python3 -c "
+          import json;d=json.load(open('/tmp/o'));m={x['contract']:x for x in d}
+          for c in ['BTC_USDT','PEPE_USDT','SHIB_USDT','BONK_USDT','1000PEPE_USDT','FLOKI_USDT','HYPE_USDT']: print(c, c in m, m.get(c,{}).get('quanto_multiplier'), m.get(c,{}).get('funding_rate'))
+          "
