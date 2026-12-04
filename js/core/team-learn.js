@@ -20,8 +20,50 @@ const TeamLearn = (() => {
     liq: { big: '大幣（24 小時成交額 5,000 萬美元以上）', mid: '中型幣（成交額 1,000 萬～5,000 萬美元）', small: '小幣（成交額不到 1,000 萬美元）', na: '沒有成交額資料' },
     whale: { with: '大戶多空比 4 小時往這個方向變', against: '大戶多空比 4 小時往反方向變', flat: '大戶多空比持平', na: '沒有大戶多空比資料' },
     big: { with: '15 分鐘大單跟這個方向同邊', against: '15 分鐘大單跟這個方向反向', none: '15 分鐘沒有明顯大單', na: '沒有大單資料' },
-    room: { tight: '前方 1R 內就有擋路的高低點（空間小）', mid: '離前方高低點 1～2.5R', open: '前方 2.5R 內沒有擋路的高低點', na: '沒有空間資料' }
+    room: { tight: '前方 1R 內就有擋路的高低點（空間小）', mid: '離前方高低點 1～2.5R', open: '前方 2.5R 內沒有擋路的高低點', na: '沒有空間資料' },
+    mom: { with: '這個幣 60 小時穩定往這個方向走（滾動夏普高）', against: '這個幣 60 小時穩定往反方向走', flat: '這個幣 60 小時沒有穩定方向', na: '沒有 60 小時走勢資料' },
+    fcrowd: { panic: '恐慌中反向做擁擠的一方（費率極端、波動放大）', contra: '反向做擁擠的一方（費率極端、波動普通）', with: '跟著擁擠的一方做（費率極端）', normal: '資金費率不極端', na: '沒有資金費率歷史' }
   };
+  const MOM_N = 60;
+  function momT(closes) {
+    if (!closes || closes.length < 31) return null;
+    const c = closes.slice(-(MOM_N + 1));
+    const r = [];
+    for (let j = 1; j < c.length; j++) if (c[j - 1] > 0 && c[j] > 0) r.push(Math.log(c[j] / c[j - 1]));
+    if (r.length < 30) return null;
+    const m = r.reduce((a, x) => a + x, 0) / r.length;
+    const sd = Math.sqrt(r.reduce((a, x) => a + (x - m) * (x - m), 0) / (r.length - 1));
+    return sd > 0 ? (m / sd) * Math.sqrt(r.length) : null;
+  }
+  function momAt(k, i) {
+    if (i < MOM_N * 12) return null;
+    const c = [];
+    for (let j = MOM_N; j >= 0; j--) c.push(k[i - j * 12].c);
+    return momT(c);
+  }
+  function fundZ(F, t) {
+    if (!F || F.length < 12) return null;
+    let lo = 0, hi = F.length - 1, ans = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (F[m].t <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+    if (ans < 11 || t - F[ans].t > 9 * 3600000) return null;
+    const w = F.slice(Math.max(0, ans - 29), ans + 1).map((x) => x.v);
+    const m = w.reduce((a, x) => a + x, 0) / w.length;
+    const sd = Math.max(0.00002, Math.sqrt(w.reduce((a, x) => a + (x - m) * (x - m), 0) / w.length));
+    return (w[w.length - 1] - m) / sd;
+  }
+  function volHot(ind, i) {
+    if (!ind.atr || i < 100 || !(ind.atr[i] > 0)) return null;
+    let s = 0, n = 0;
+    for (let j = i - 99; j <= i; j++) if (ind.atr[j] > 0) { s += ind.atr[j]; n++; }
+    return n >= 50 ? ind.atr[i] / (s / n) >= 1.5 : null;
+  }
+  function crowdState(fz, side, hot) {
+    if (fz == null) return 'na';
+    if (Math.abs(fz) < 2) return 'normal';
+    const crowdLong = fz > 0;
+    if ((side === 'long') === crowdLong) return 'with';
+    return hot ? 'panic' : 'contra';
+  }
   const EVWIN = { hack: 72, rug: 72, fraud: 72, halt: 72, delist: 168, sue: 24, depeg: 24 };
   const NEG_EVENT = [['hack', /\bhack(ed|er|ers|s)?\b/i], ['hack', /\bexploit(ed|s)?\b/i], ['hack', /\bdrain(ed|s)?\b/i], ['hack', /\bstolen\b/i], ['hack', /\bbreach\b/i], ['rug', /\brug ?pull\b/i], ['delist', /\bdelist(ed|ing|s)?\b/i], ['sue', /\bsues?\b|\blawsuit\b|\bcharged\b|\bindict(ed|ment)\b/i], ['fraud', /\bfraud\b|\bponzi\b|\bscam\b/i], ['halt', /\bhalt(s|ed)? withdrawals?\b|\bsuspend(s|ed)? withdrawals?\b|\binsolven(t|cy)\b|\bbankrupt(cy)?\b/i], ['depeg', /\bde-?peg(s|ged)?\b|\blos(es|t) (its )?peg\b/i]];
   const NEG = /\b(crash(es|ed)?|plunge[sd]?|plummet(s|ed)?|tumble[sd]?|sell-?off|dump(s|ed)?|bearish|outflows?|liquidat(ed|ions?)|ban(s|ned)?|crackdown|slump(s|ed)?|sink(s)?|sank|fears?|warns?|downturn|losses)\b/i;
@@ -171,7 +213,9 @@ const TeamLearn = (() => {
       liq: liqTier(k, i),
       whale: x.top == null ? 'na' : x.top > 0.05 ? (side === 'long' ? 'with' : 'against') : x.top < -0.05 ? (side === 'long' ? 'against' : 'with') : 'flat',
       big: x.big == null ? 'na' : x.big === 'none' ? 'none' : (x.big === 'buy') === (side === 'long') ? 'with' : 'against',
-      room: (() => { const rr = p ? T.roomR(k, i, side, p.dist) : null; return rr == null ? 'na' : rr < 1 ? 'tight' : rr < 2.5 ? 'mid' : 'open'; })()
+      room: (() => { const rr = p ? T.roomR(k, i, side, p.dist) : null; return rr == null ? 'na' : rr < 1 ? 'tight' : rr < 2.5 ? 'mid' : 'open'; })(),
+      mom: (() => { const m = momAt(k, i); const v = m != null ? m : x.mom; if (v == null || !isFinite(v)) return 'na'; return Math.abs(v) < 1.5 ? 'flat' : (v > 0) === (side === 'long') ? 'with' : 'against'; })(),
+      fcrowd: crowdState(x.fz, side, volHot(ind, i))
     };
   }
 
@@ -336,6 +380,6 @@ const TeamLearn = (() => {
     }
     return { n, hit, rate: n ? hit / n : null };
   }
-  return { LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
+  return { momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
 })();
 if (typeof module !== 'undefined') module.exports.Learn = TeamLearn;

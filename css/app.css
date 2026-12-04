@@ -577,3 +577,14 @@ a.ntitle:hover { text-decoration: underline; text-underline-offset: 3px; }
 .fline .btn { margin-left: auto; }
 h3.hrow { display: flex; justify-content: space-between; align-items: baseline; }
 h3.hrow .lnk { font-size: 12px; letter-spacing: 0.04em; }
+
+.home .today { margin-top: 18px; }
+.home .verdict.v-go { color: var(--ink); }
+.home .verdict.v-care, .home .verdict.v-rest { color: var(--accent); }
+.home .verdict.v-wait { color: var(--muted); }
+.why { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.why li { font-size: 14px; line-height: 1.7; color: var(--ink2); padding: 10px 0; border-bottom: 1px solid var(--line); }
+.btn small { display: block; font-size: 11px; font-weight: 400; letter-spacing: 0.04em; color: var(--muted); margin-top: 2px; }
+.btn.solid small { color: rgba(255,255,255,0.7); }
+.morebtn { margin-top: 30px; }
+@media (min-width: 1024px) { main#view > .home { max-width: 680px; margin-left: auto; margin-right: auto; } }

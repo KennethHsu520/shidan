@@ -246,6 +246,10 @@ function teamTrade(sig, mode, explore) {
   sig.bcat = null;
   sig.block = null;
   if (teamPos().some((p) => p.sym === sig.sym)) return no('held', '團隊手上已經有一筆 ' + sig.sym);
+  const skey = sig.type + ':' + sig.side;
+  const sst = mode === 'deleg' ? 'normal' : stratOf(skey);
+  if (sst === 'bench') return no('bench', '「' + stratName(skey) + '」實戰成績太差已淘汰，等影子單證明恢復');
+  if (!deleg && dayTrades() >= STRAT.dayN) return no('daycap', '24 小時內團隊已經開了 ' + STRAT.dayN + ' 筆，先休息，避免過度交易');
   if (sig.side === 'short' && !E.canShort(state)) return no('short', '買跌還沒解鎖（第 5 關過關才能做）');
   if (CLK == null && S.mode === 'live' && !(S.prices[sig.sym] > 0)) return no('data', '沒有 ' + sig.sym + ' 的即時報價，資料有問題先不進場');
   const px = S.prices[sig.sym] || sig.plan.entry;
@@ -267,8 +271,9 @@ function teamTrade(sig, mode, explore) {
     const small = smallCoin(sig);
     if (small && sig.grade !== 'A' && sig.grade !== 'B') return no('small', '小幣（24 小時成交額不到 1,000 萬美元）只做 A、B 級訊號');
     if (ask) {
-      const mult = Math.max(0.25, g.mult * bc.mult) * (small ? SMALL_MULT : 1);
-      notes = mult < 1 ? g.notes.concat(bc.notes, small ? [SMALL_NOTE] : []) : [];
+      const sw = ST_W[sst] || 1;
+      const mult = Math.max(0.25, g.mult * bc.mult * Math.min(1, sw)) * (small ? SMALL_MULT : 1);
+      notes = mult < 1 ? g.notes.concat(bc.notes, sw < 1 ? ['「' + stratName(skey) + '」' + ST_NAME[sst] + '，金額減半'] : [], small ? [SMALL_NOTE] : []) : [];
       amount = Math.floor(Math.min(orderAmount().amount * mult, E.maxAmount(state.cash, 1, sig.side)) * 100) / 100;
     } else {
       if (practice) { risk = EXPLORE_RISK; notes = ['冷場練習單用最小風險 0.25%'].concat(bc.conBlock ? ['反方理由 ' + sig.con.length + ' 個，練習單照做但記下來'] : []); }
@@ -276,6 +281,8 @@ function teamTrade(sig, mode, explore) {
       else {
         const sz = L.sizing(TS.journal.filter((j) => !j.cancel && !j.explore && !j.practice && j.src !== 'deleg'), { est: sig.dec ? sig.dec.est : 0.1, dd: L.teamDD(teamClosed(), b.alloc) });
         risk = sz.risk; notes = sz.notes;
+        const sw = ST_W[sst] || 1;
+        if (sw !== 1) { risk = Math.max(EXPLORE_RISK, Math.min(0.02, risk * sw)); notes = notes.concat(['「' + stratName(skey) + '」' + ST_NAME[sst] + ' ×' + sw]); }
       }
       if (g.mult < 1) { risk = Math.max(EXPLORE_RISK, risk * g.mult); notes = notes.concat(g.notes); }
       if (bc.mult < 1) { risk = Math.max(EXPLORE_RISK, risk * bc.mult); notes = notes.concat(bc.notes); }
@@ -301,7 +308,8 @@ function teamTrade(sig, mode, explore) {
   const tracked = mode !== 'deleg';
   const th = tracked && CLK == null ? thesisNow(sig.sym, sig.side).filter((x) => x.ok).map((x) => x.k) : null;
   const why = ask ? '你請團隊判斷 ' + sig.sym + '，團隊選擇' + SIDE[sig.side] + '：' + (sig.dec ? sig.dec.why : Team.TYPES[sig.type].name) : practice ? practiceWhy(sig) : explore ? exploreWhy(sig) : sig.dec ? sig.dec.why : '';
-  TS.journal.push({ con: tracked && sig.con && sig.con.length ? sig.con.slice(0, 5) : null, th, id: r.pos.id, t0: nowT(), sym: sig.sym, type: sig.type, side: sig.side, f: sig.f, est: sig.dec ? sig.dec.est : null, grade: sig.grade, risk: deleg ? null : risk, riskReal: actualRisk, src: deleg ? 'deleg' : 'auto', ask, explore: !!explore, practice, why: why + (notes.length ? '。資金：' + notes.join('，') : ''), r: null });
+  const plan = planOf(sig, px, th, tracked);
+  TS.journal.push({ plan, con: tracked && sig.con && sig.con.length ? sig.con.slice(0, 5) : null, th, id: r.pos.id, t0: nowT(), sym: sig.sym, type: sig.type, side: sig.side, f: sig.f, est: sig.dec ? sig.dec.est : null, grade: sig.grade, risk: deleg ? null : risk, riskReal: actualRisk, src: deleg ? 'deleg' : 'auto', ask, explore: !!explore, practice, why: why + (notes.length ? '。資金：' + notes.join('，') : ''), r: null });
   if (TS.journal.length > 300) TS.journal.splice(0, TS.journal.length - 300);
   teamLog((ask ? '請團隊判斷成交：' : deleg ? '委託成交：' : practice ? '冷場練習單：' : explore ? '試單：' : '') + '團隊' + SIDE[sig.side] + ' ' + sig.sym + ' @ ' + fP(px) + '（' + Team.TYPES[sig.type].name + (risk ? '，風險 ' + (risk * 100).toFixed(2) + '%' : '') + (lev > 1 ? '，' + lev + ' 倍' : '') + '）');
   if (!deleg && CLK == null) toast('團隊' + SIDE[sig.side] + ' ' + sig.sym + ' @ ' + fP(px));
@@ -417,9 +425,10 @@ function trailPos(p, px, bars) {
   return true;
 }
 function fLeft(ms) { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + ' 小時 ' + (m % 60) + ' 分' : m + ' 分'; }
-function refreshTeam() {
+function refreshTeam(force) {
   if (CLK != null) return;
   if (S.view === 'team' && !S.lesson) patch($('#view'), viewTeam());
+  if (S.view === 'home' && !S.lesson && (force || Date.now() - (S.homeT || 0) >= 1000)) { S.homeT = Date.now(); patch($('#view'), viewHome()); }
 }
 function teamPulse() {
   if (TS.yield || (RUNNER && !SY.runnerOk) || !teamReady()) return;
@@ -432,6 +441,7 @@ function teamPulse() {
   if (!TS.scanning && Date.now() >= TS.nextScan) teamScan();
   else teamManage();
   learnFromClosed();
+  stratRun();
   rollWeeks();
   refreshTeam();
 }

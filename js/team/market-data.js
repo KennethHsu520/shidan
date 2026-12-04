@@ -1,10 +1,15 @@
 const BAR5 = 5 * 60000;
-const MD = { fund: {}, oi: {}, top: {}, fg: [], fundNow: {}, fsym: {}, h1: {}, t: 0, loading: false, ok: { fund: null, oi: null, fg: null } };
+const MD = { fund: {}, oi: {}, top: {}, fg: [], fundNow: {}, fsym: {}, gsym: {}, gq: {}, gqT: 0, src: null, h1: {}, t: 0, loading: false, ok: { fund: null, oi: null, fg: null } };
 const FAPI = 'https://fapi.binance.com';
+const GATE = 'https://api.gateio.ws/api/v4/futures/usdt';
+const RL_GATE = makeRL(10000, 150);
+const SRC_NAME = { binance: '幣安期貨', gate: 'Gate.io 期貨' };
+const srcName = () => SRC_NAME[MD.src] || '幣安期貨';
 const RL_FUND = makeRL(300000, 420);
 const RL_OI = makeRL(300000, 850);
 const RL_FAPI = makeRL(60000, 1800);
 function fapiRL(url) {
+  if (url.indexOf('api.gateio.ws') >= 0) return [RL_GATE, 1];
   if (url.indexOf('fapi.binance.com') < 0) return null;
   if (url.indexOf('/fapi/v1/fundingRate') >= 0) return [RL_FUND, 1];
   if (url.indexOf('/futures/data/') >= 0) return [RL_OI, 1];
@@ -65,6 +70,8 @@ function extAt(sym, t, live) {
   const F = MD.fund[sym];
   if (F && F.length) { const i = lastAt(F, t); if (i >= 0 && t - F[i].t < 9 * 3600000) out.fund = F[i].v; }
   if (out.fund == null && MD.fundNow[sym] != null && Math.abs(Date.now() - t) < 9 * 3600000) out.fund = MD.fundNow[sym];
+  const fz = L.fundZ(F, t);
+  if (fz != null) out.fz = fz;
   const O = MD.oi[sym];
   if (O && O.length) {
     const i = lastAt(O, t), j = lastAt(O, t - 4 * 3600000);
@@ -80,7 +87,7 @@ function extAt(sym, t, live) {
   const nm = newsAt(sym, t);
   if (nm) { out.news = nm.news; out.mnews = nm.mnews; }
   const h = MD.h1[sym];
-  if (live && h && Math.abs(t - h.t) < 2 * 3600000) out.htf = h.dir;
+  if (live && h && Math.abs(t - h.t) < 2 * 3600000) { out.htf = h.dir; if (h.mom != null) out.mom = h.mom; }
   if (live) { const ss = sectState(sym); if (ss) out.sect = ss; }
   return out;
 }
@@ -88,7 +95,48 @@ function h1Dir(h) {
   if (!h || h.length < 40) return null;
   const e = Team.ema(h.map((x) => x.c), 24);
   const n = h.length - 2;
-  return { t: h[n].t + 3600000, dir: h[n].c > e[n] && e[n] > e[n - 6] ? 'up' : h[n].c < e[n] && e[n] < e[n - 6] ? 'down' : 'flat' };
+  return { t: h[n].t + 3600000, dir: h[n].c > e[n] && e[n] > e[n - 6] ? 'up' : h[n].c < e[n] && e[n] < e[n - 6] ? 'down' : 'flat', mom: L.momT(h.slice(0, n + 1).map((x) => x.c)) };
+}
+async function gateTickers(force) {
+  if (!force && MD.gqT && Date.now() - MD.gqT < 3600000) return true;
+  const rows = await getAbs(GATE + '/tickers', 12000);
+  const have = {};
+  for (const r of Array.isArray(rows) ? rows : []) if (r && typeof r.contract === 'string' && r.contract.endsWith('_USDT')) have[r.contract.slice(0, -5)] = r;
+  const fund = {};
+  for (const c of Object.keys(have)) {
+    if (!E.SYM.test(c)) continue;
+    const qm = +have[c].quanto_multiplier;
+    if (qm > 0 && isFinite(qm)) MD.gq[c] = qm;
+    const fr = +have[c].funding_rate;
+    if (isFinite(fr)) fund[c] = fr;
+  }
+  MD.gqT = Date.now();
+  return fund;
+}
+async function gateLoad(coins) {
+  const fund = await gateTickers(true);
+  for (const c of coins) if (fund[c] != null) { MD.gsym[c] = c + '_USDT'; MD.fundNow[c] = fund[c]; }
+  return Object.keys(MD.gsym).length > 0;
+}
+async function gateCoin(c) {
+  const g = MD.gsym[c];
+  if (!g) return [0, 0];
+  let o = 0, tp = 0;
+  try {
+    const fr = await getAbs(GATE + '/funding_rate?contract=' + g + '&limit=100', 8000);
+    if (Array.isArray(fr)) MD.fund[c] = fr.map((x) => ({ t: +x.t * 1000, v: +x.r })).filter((x) => x.t > 0 && isFinite(x.v)).sort((a, b) => a.t - b.t);
+  } catch (e) { MD.fund[c] = MD.fund[c] || null; }
+  try {
+    const st = await getAbs(GATE + '/contract_stats?contract=' + g + '&interval=1h&limit=500', 9000);
+    if (Array.isArray(st)) {
+      const rows = st.filter((x) => x && +x.time > 0).map((x) => Object.assign({ t: +x.time * 1000 + 3600000 }, x)).sort((a, b) => a.t - b.t);
+      MD.oi[c] = rows.map((x) => ({ t: x.t, v: +x.open_interest })).filter((x) => x.v > 0 && isFinite(x.v));
+      MD.top[c] = rows.map((x) => ({ t: x.t, v: +x.top_lsr_size })).filter((x) => x.v > 0 && isFinite(x.v));
+      if (MD.oi[c].length) o = 1;
+      if (MD.top[c].length) tp = 1;
+    }
+  } catch (e) { MD.oi[c] = MD.oi[c] || null; }
+  return [o, tp];
 }
 async function loadMarket(coins) {
   if (MD.loading || S.mode !== 'live') return;
@@ -102,8 +150,12 @@ async function loadMarket(coins) {
         const f = have[c + 'USDT'] != null ? c + 'USDT' : have['1000' + c + 'USDT'] != null ? '1000' + c + 'USDT' : null;
         if (f) { MD.fsym[c] = f; if (isFinite(have[f])) MD.fundNow[c] = have[f]; }
       }
-      MD.ok.fund = true;
+      MD.ok.fund = Object.keys(MD.fsym).length > 0;
+      MD.src = MD.ok.fund ? 'binance' : null;
     } catch (e) { MD.ok.fund = false; }
+    if (!MD.ok.fund) {
+      try { MD.ok.fund = await gateLoad(coins); MD.src = MD.ok.fund ? 'gate' : null; } catch (e) { MD.ok.fund = false; MD.src = null; }
+    }
     try {
       const r = await getAbs('https://api.alternative.me/fng/?limit=60', 8000);
       const d = r && Array.isArray(r.data) ? r.data : [];
@@ -116,6 +168,7 @@ async function loadMarket(coins) {
         const d = h1Dir(await fetchKlines(c, '1h', '&limit=60'));
         if (d) MD.h1[c] = d;
       } catch (e) { MD.h1[c] = null; }
+      if (MD.src === 'gate') { const [a, b] = await gateCoin(c); okO += a; okT += b; return; }
       const f = MD.fsym[c];
       if (!f || !MD.ok.fund) return;
       try {

@@ -23,10 +23,17 @@ function rollWeeks() {
     const J = C.filter((j) => j.t1 >= ws && j.t1 < ws + 7 * DAY);
     if (!J.length) continue;
     const s0 = sumUp(J);
-    TS.weeks.push({ w: ws, n: s0.n, win: s0.win, R: +s0.R.toFixed(3), pnl: +s0.pnl.toFixed(2), audit: auditRun().ok });
-    added = true;
+    const wc = weekCalc(J);
+    TS.weeks.push({ w: ws, n: s0.n, win: s0.win, R: +s0.R.toFixed(3), pnl: +s0.pnl.toFixed(2), audit: auditRun().ok, exp: +wc.exp.toFixed(3), ev: +wc.ev.toFixed(2), dd: +wc.dd.toFixed(3), ddp: +wc.ddp.toFixed(5), strat: wc.strat.slice(0, 10) });
+    added = ws;
   }
-  if (added) { TS.weeks.sort((a, b) => b.w - a.w); TS.weeks = TS.weeks.slice(0, 12); saveTeam(); }
+  if (added) {
+    TS.weeks.sort((a, b) => b.w - a.w);
+    TS.weeks = TS.weeks.slice(0, 12);
+    const w = TS.weeks[0];
+    if (w && w.w === weekStart(w0 - 7 * DAY + DAY)) teamLog('上週週報出爐：' + w.n + ' 筆、勝率 ' + Math.round((w.win / w.n) * 100) + '%、期望值每筆 ' + L.fmtR(w.exp) + '、最大回撤 ' + w.dd.toFixed(1) + 'R' + (w.strat[0] ? '，最好的是' + stratName(w.strat[0].k) : ''), '週報');
+    saveTeam();
+  }
 }
 function auditRun() {
   const items = [];

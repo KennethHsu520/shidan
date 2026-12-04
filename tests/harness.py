@@ -65,6 +65,7 @@ FAKE_WS = r"""
 """ % json.dumps(BASE)
 
 GIST = {'files': {}, 'patches': []}
+GATE = {}
 def gist_json():
     return {'id': 'g1', 'files': {k: {'content': v, 'truncated': False} for k, v in GIST['files'].items()}}
 
@@ -87,6 +88,24 @@ def handle(route):
             rows = [{'symbol': s + 'USDT', 'quoteVolume': str(5e8 - i * 1e7), 'lastPrice': str(price(s, now)), 'openPrice': str(BASE[s])} for i, s in enumerate(BASE)]
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(rows))
         return route.fulfill(status=404, body='{}')
+    if u.hostname == 'api.gateio.ws':
+        now = int(time.time()); GATE['hits'] = GATE.get('hits', 0) + 1
+        c = q.get('contract', [''])[0]; sym = c[:-5] if c.endswith('_USDT') else ''
+        if u.path.endswith('/tickers'):
+            rows = [{'contract': s + '_USDT', 'funding_rate': str(0.0001 + 0.00001 * i), 'quanto_multiplier': '0.0001' if s == 'BTC' else '1', 'last': str(price(s, now * 1000))} for i, s in enumerate(BASE)]
+        elif u.path.endswith('/funding_rate'):
+            if sym not in BASE: return route.fulfill(status=400, body='{}')
+            t0 = now // 28800 * 28800
+            rows = [{'t': t0 - k * 28800, 'r': str(0.0001 + 0.0003 * math.sin(k + len(sym)))} for k in range(90)]
+        elif u.path.endswith('/contract_stats'):
+            if sym not in BASE: return route.fulfill(status=400, body='{}')
+            t0 = now // 3600 * 3600; lim = min(int(q.get('limit', ['30'])[0]), 500)
+            rows = [{'time': t0 - k * 3600, 'open_interest': 1e6 * (1 + 0.06 * math.sin(k / 5.0)), 'top_lsr_size': 1 + 0.2 * math.sin(k / 7.0), 'long_liq_usd': 1000, 'short_liq_usd': 500} for k in range(lim - 1, -1, -1)]
+        elif u.path.endswith('/liq_orders'):
+            rows = [{'contract': 'BTC_USDT', 'size': '20000', 'order_size': '-20000', 'fill_price': str(price('BTC', (now - 30) * 1000)), 'time': now - 30}, {'contract': 'ETH_USDT', 'size': '600', 'order_size': '600', 'fill_price': str(price('ETH', (now - 20) * 1000)), 'time': now - 20}, {'contract': 'NOPE_USDT', 'size': '5', 'order_size': '5', 'fill_price': '1', 'time': now - 10}]
+        else:
+            return route.fulfill(status=404, body='{}')
+        return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(rows))
     if u.hostname == 'api.github.com':
         if req.method == 'GET' and u.path == '/gists/g1':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(gist_json()), headers={'ETag': '"e%d"' % len(GIST['patches'])})

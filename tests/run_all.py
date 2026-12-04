@@ -49,6 +49,10 @@ def ui_tests(W, Hh, port):
     pg.wait_for_function('() => window.__shidan && window.__shidan.S.mode === "sim"', timeout=60000)
     pg.wait_for_timeout(2500)
     tag = '%d' % W
+    hm = pg.evaluate('''() => { const out = { view: S.view, verdict: !!document.querySelector('#view .today .verdict'), title: (document.querySelector('#view .today .verdict') || {}).textContent }; state.settings.teamPct = 0; TS.auto = false; refreshTeam(true); out.giveBtn = !!document.querySelector('#view [data-act="hgive"]'); document.querySelector('#view [data-act="hgive"]').click(); out.on = TS.auto && state.settings.teamPct === 0.25; out.pauseBtn = !!document.querySelector('#view [data-act="hpause"]'); document.querySelector('#view [data-act="hpause"]').click(); out.off = !TS.auto; document.querySelector('#view [data-act="hgive"]').click(); out.pro = !!document.querySelector('#view [data-act="go"][data-id="trade"]'); return out; }''')
+    pg.screenshot(path=H.OUT + tag + '-home.png')
+    check(tag + '：首頁是「今天該不該交易」，交給團隊／暫停按鈕可用', hm['view'] == 'home' and hm['verdict'] and hm['title'] and hm['giveBtn'] and hm['on'] and hm['pauseBtn'] and hm['off'] and hm['pro'], hm)
+    pg.evaluate("() => go('trade')"); pg.wait_for_timeout(300)
     seq = [('book', ''), ('x', ''), ('coins', ''), ('x', ''), ('ticket', ''), ('otype', 'limit'), ('otype', 'market'), ('slm', 'p2'), ('tpm', 'r3'), ('tkside', 'short'), ('x', ''), ('ind', ''), ('indT', 'ma'), ('indT', 'ema'), ('indT', 'boll'), ('indSub', 'rsi'), ('indSub', 'macd'), ('x', '')]
     for iv in ['5m', '15m', '1h', '4h', '1d', '1m']: seq.append(('iv', iv))
     for t in ['book', 'tape', 'hist', 'ord', 'pos', 'pos', 'pos']: seq.append(('ptab', t))
@@ -107,9 +111,14 @@ def ui_tests(W, Hh, port):
     pg.wait_for_timeout(1500)
     r = pg.evaluate('() => ({ favs: state.favs, ind: [state.settings.ema, state.settings.boll, state.settings.sub], orders: state.orders.length, hand: state.positions.some((p) => p.hand && p.owner === "team" && p.until) })')
     check(tag + '：重新整理後自選、指標、掛單、交給團隊的單都還在', 'ETH' in r['favs'] and r['ind'] == [True, True, 'macd'] and r['orders'] >= 1 and r['hand'], r)
-    for v in ['team', 'learn', 'stats', 'trade']:
+    for v in ['team', 'learn', 'stats', 'trade', 'home']:
         pg.evaluate('v => go(v)', v); pg.wait_for_timeout(500); pg.screenshot(path=H.OUT + tag + '-' + v + '.png')
-    check(tag + '：四個分頁都能打開', not errs, errs[:3])
+    pg.evaluate("() => { go('team'); onAct('tmore'); }"); pg.wait_for_timeout(600); pg.screenshot(path=H.OUT + tag + '-team-more.png', full_page=False)
+    more = pg.evaluate("() => ({ on: S.teamMore, whale: document.querySelector('#view').innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
+    pg.evaluate("() => onAct('tmore')"); pg.wait_for_timeout(300)
+    less = pg.evaluate("() => ({ on: S.teamMore, whale: document.querySelector('#view').innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
+    check(tag + '：團隊頁專業分析可以展開收起，策略淘汰制一直在', more['on'] and more['whale'] and more['strat'] and not less['on'] and not less['whale'] and less['strat'], [more, less])
+    check(tag + '：五個分頁都能打開', not errs, errs[:3])
     stop()
 
 def team_tests(port):
@@ -168,6 +177,66 @@ def team_tests(port):
     check('團隊：回落和每日虧損不受你帳戶大小影響，誤判的暫停會解除、暫停 24 小時自動恢復', abs(d['dd1'] - d['dd2']) < 1e-12 and abs(d['day1'] - d['day2']) < 1e-12 and abs(d['day1'] + 0.06) < 1e-9 and d['cleared'] and d['auto'], d)
     check('團隊：同時出現買漲買跌不做、剛進場的單不會被反向訊號洗掉', r['flip']['mixedSkip'] and r['flip']['keptNew'], r['flip'])
     check('團隊：你委託或交給團隊的單不進團隊學習', r['sep']['same'] and r['sep']['usedKb'], r['sep'])
+    r2 = pg.evaluate('''() => {
+      const out = {};
+      const base = Date.now();
+      const old = Date.now() - 2 * DAY;
+      const nj = TS.journal.length, ns = (TS.shadows || []).length, st0 = JSON.stringify(TS.strat || {});
+      const bc0 = brainCheck; brainCheck = () => ({ con: [], mult: 1, notes: [] }); const pct0 = state.settings.teamPct; state.settings.teamPct = 1;
+      TS.strat = {};
+      for (let i = 0; i < 6; i++) TS.journal.push({ id: 720000 + i, t0: old + i, t1: base - 3600000 + i, sym: 'SOL', type: 'fib', side: 'long', f: null, src: 'auto', r: -0.2, riskReal: 0.005, pnl: -1, why: '' });
+      for (let i = 0; i < 8; i++) TS.journal.push({ id: 700000 + i, t0: old + 100 + i, t1: base - 3000000 + i, sym: 'BTC', type: 'breakout', side: 'long', f: null, src: 'auto', r: -1, riskReal: 0.005, pnl: -5, why: '' });
+      for (let i = 0; i < 8; i++) TS.journal.push({ id: 710000 + i, t0: old + 200 + i, t1: base - 2000000 + i, sym: 'ETH', type: 'pullback', side: 'short', f: null, src: 'auto', r: 0.6, riskReal: 0.005, pnl: 3, why: '' });
+      stratRun(true);
+      out.st = { bo: stratOf('breakout:long'), pb: stratOf('pullback:short'), fib: stratOf('fib:long'), other: stratOf('grail:long') };
+      const px = S.prices.SUI;
+      const sig = { id: 'X1', sym: 'SUI', type: 'breakout', side: 'long', plan: { entry: px, stop: px * 0.99, target: px * 1.04, dist: px * 0.01 }, barT: base, f: { align: 'flat' }, grade: 'A', dec: { go: true, est: 0.3, why: 't' } };
+      out.benchBlock = [teamTrade(sig, 'auto', false), sig.bcat];
+      out.benchDeleg = teamTrade(Object.assign({}, sig, { id: 'X2' }), 'deleg');
+      if (out.benchDeleg) { const p = state.positions.find((x) => x.sym === 'SUI' && x.owner === 'team'); if (p) E.closePosition(state, p.id, px, Date.now(), 'manual', S.prices); }
+      for (let i = 0; i < 10; i++) TS.shadows.push({ id: 'rv' + i, sym: 'BTC', type: 'breakout', side: 'long', barT: Date.now() + 1000 + i, plan: { entry: 1, stop: 0.9, target: 1.4, dist: 0.1 }, f: {}, cat: 'bench', why: '', r: 0.4, t1: Date.now() });
+      stratRun(true);
+      out.revive = stratOf('breakout:long');
+      out.feedStrat = TS.feed.filter((x) => x.who === '策略評審').length;
+      const dp = S.prices.DOT;
+      const sp = Object.assign({}, sig, { id: 'X3', sym: 'DOT', type: 'pullback', side: 'short', plan: { entry: dp, stop: dp * 1.01, target: dp * 0.96, dist: dp * 0.01 } });
+      const ok3 = teamTrade(sp, 'auto', false);
+      const j3 = TS.journal[TS.journal.length - 1];
+      out.plan = { ok: ok3, why: sp.block, plan: ok3 && j3.plan ? { rr: j3.plan.rr, inv: j3.plan.inv.length, e: j3.plan.e > 0 } : null, boostNote: ok3 && /加權/.test(j3.why) };
+      let saved = null; try { saved = JSON.parse(localStorage.getItem(TKEY)).journal.find((x) => x.id === j3.id); } catch (e) { saved = null; }
+      out.planSaved = !!(saved && saved.plan && j3.plan && saved.plan.inv.length === j3.plan.inv.length);
+      if (ok3) { const p = state.positions.find((x) => x.id === j3.id); if (p) E.closePosition(state, p.id, dp, Date.now(), 'manual', S.prices); }
+      for (let i = 0; i < 16; i++) TS.journal.push({ id: 730000 + i, t0: Date.now() - 1000 * i, t1: null, sym: 'BTC', type: 'grail', side: 'long', f: null, src: 'auto', r: null, why: '', cancel: false });
+      const lp = S.prices.LINK;
+      const sc = Object.assign({}, sig, { id: 'X4', sym: 'LINK', type: 'grail', plan: { entry: lp, stop: lp * 0.99, target: lp * 1.04, dist: lp * 0.01 } });
+      out.cap = [teamTrade(sc, 'auto', false), sc.bcat];
+      brainCheck = bc0; state.settings.teamPct = pct0;
+      const wc = weekCalc([{ r: 1, t1: 1 }, { r: -1, t1: 2 }, { r: -1, t1: 3 }, { r: 2, t1: 4 }].map((j) => Object.assign({ type: 'pullback', side: 'long', pnl: j.r * 10, riskReal: 0.01 }, j)));
+      out.week = { exp: wc.exp, dd: wc.dd, ddp: wc.ddp, ev: wc.ev };
+      TS.journal.splice(nj); TS.shadows.splice(ns);
+      const ws = weekStart(weekStart(Date.now()) - DAY);
+      TS.weeks = TS.weeks.filter((w) => w.w !== ws);
+      for (let i = 0; i < 3; i++) TS.journal.push({ id: 740000 + i, t0: ws + DAY, t1: ws + DAY + 3600000 * (i + 1), sym: 'BTC', type: 'pullback', side: 'long', f: null, src: 'auto', r: [1, -0.5, 2][i], riskReal: 0.01, pnl: [10, -5, 20][i], why: '' });
+      TS.weekChk = 0; rollWeeks();
+      const w0 = TS.weeks.find((w) => w.w === ws);
+      out.roll = w0 ? { n: w0.n, exp: w0.exp, dd: w0.dd, strat: w0.strat.length, feed: TS.feed.some((x) => x.who === '週報') } : null;
+      TS.journal.splice(nj); TS.weeks = TS.weeks.filter((w) => w.w !== ws);
+      TS.strat = JSON.parse(st0); saveTeam();
+      out.feat = { up: L.momT(Array.from({ length: 61 }, (_, i) => 100 * Math.pow(1.002, i) * (1 + 0.0005 * Math.sin(i)))), flat: L.momT(Array.from({ length: 61 }, (_, i) => 100 * (1 + 0.01 * Math.sin(i)))), panic: L.crowdState(2.5, 'short', true), contra: L.crowdState(-2.5, 'long', false), withC: L.crowdState(2.5, 'long', true), norm: L.crowdState(1, 'long', true), z: L.fundZ(Array.from({ length: 30 }, (_, i) => ({ t: i * 28800000, v: i === 29 ? 0.002 : 0.0001 })), 29 * 28800000 + 1000) };
+      const k = simAgg('ETH', 5); const ind = Team.prepare(k); const i = k.length - 2;
+      const f = L.features(ind, k, i, 'long', 'flat', 1, { fz: -3 }, null);
+      out.featKeys = [f.mom in L.FEATS.mom, f.fcrowd];
+      return out;
+    }''')
+    check('團隊：策略淘汰制（實戰差的淘汰、好的加權、小虧降權、影子單證明後回歸試用）', r2['st'] == {'bo': 'bench', 'pb': 'boost', 'fib': 'cut', 'other': 'new'} and r2['revive'] == 'probe' and r2['feedStrat'] >= 3, [r2['st'], r2['revive'], r2['feedStrat']])
+    check('團隊：淘汰的策略不做，你委託指定方向的單不受影響', r2['benchBlock'] == [False, 'bench'] and r2['benchDeleg'], [r2['benchBlock'], r2['benchDeleg']])
+    check('團隊：每筆團隊單附交易計畫（風險報酬比、失效條件），存檔後還在', r2['plan']['ok'] and r2['plan']['plan'] and r2['plan']['plan']['rr'] > 0 and r2['plan']['plan']['inv'] >= 2 and r2['plan']['boostNote'] and r2['planSaved'], [r2['plan'], r2['planSaved']])
+    check('團隊：24 小時最多 16 筆', r2['cap'] == [False, 'daycap'], r2['cap'])
+    w = r2['week']
+    check('團隊：週報期望值、最大回撤計算正確', abs(w['exp'] - 0.25) < 1e-9 and abs(w['dd'] - 2) < 1e-9 and abs(w['ddp'] - 0.02) < 1e-9 and abs(w['ev'] - 2.5) < 1e-9, w)
+    check('團隊：每週一自動存上週週報（含期望值、回撤、各策略）並通知', r2['roll'] and r2['roll']['n'] == 3 and abs(r2['roll']['exp'] - 0.833) < 0.001 and abs(r2['roll']['dd'] - 0.5) < 1e-9 and r2['roll']['strat'] == 1 and r2['roll']['feed'], r2['roll'])
+    ft = r2['feat']
+    check('團隊：新學習條件（60 小時滾動夏普、恐慌時資金費率反向）', ft['up'] > 3 and abs(ft['flat']) < 1.5 and ft['panic'] == 'panic' and ft['contra'] == 'contra' and ft['withC'] == 'with' and ft['norm'] == 'normal' and ft['z'] > 4 and r2['featKeys'][0] and r2['featKeys'][1] in ('panic', 'contra', 'na'), [ft, r2['featKeys']])
     check('團隊：沒有錯誤', not errs, errs[:3])
     stop()
 
@@ -184,6 +253,8 @@ def live_tests(port):
     pg.wait_for_timeout(70000)
     r = pg.evaluate('() => ({ scans: TS.lastScan > 0, sig: TS.feed.filter((x) => x.who === "掃描器").length, err: TS.err })')
     check('即時：團隊照常掃描', r['scans'] and not r['err'], r)
+    g = pg.evaluate('''async () => { WH.lOk = false; GLQ.t = 0; GLQ.last = 0; GLQ.seen = new Set(); WH.liq = []; const n = await liqPoll(); const l = liqSum(60); return { src: MD.src, fund: (MD.fund.BTC || []).length, oi: (MD.oi.BTC || []).length, top: (MD.top.BTC || []).length, okOi: MD.ok.oi, now: MD.fundNow.ETH, n, lsrc: WH.lSrc, long: l.long, short: l.short, btcLiq: l.by.BTC ? l.by.BTC.long : 0, again: await (async () => { GLQ.t = 0; return liqPoll(); })(), ext: extAt('BTC', Date.now() - 600000), name: srcName(), dc: dataCheck ? JSON.stringify(dataCheck()).includes('Gate.io') : null }; }''')
+    check('即時：幣安期貨被擋時改用 Gate.io（資金費率、未平倉、大戶多空比、爆倉）', g['src'] == 'gate' and g['fund'] >= 80 and g['oi'] >= 400 and g['top'] >= 400 and g['okOi'] and g['n'] == 2 and g['lsrc'] == 'gate' and abs(g['btcLiq'] - 20000 * 0.0001 * 68000) < 68000 * 0.2 and g['again'] == 0 and 'fund' in g['ext'] and 'oiChg' in g['ext'] and 'top' in g['ext'] and 'fz' in g['ext'] and g['name'] == 'Gate.io 期貨' and g['dc'], g)
     check('即時：沒有錯誤', not errs, errs[:3])
     stop()
 

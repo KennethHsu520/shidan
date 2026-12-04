@@ -55,7 +55,7 @@ function teamPosRows() {
     const px = S.prices[p.sym] > 0 ? S.prices[p.sym] : p.entry;
     const v = E.posValue(p, px) - p.margin;
     const r = posR(p, px);
-    return '<div class="row"><div class="row-main"><div><b>' + esc(p.sym) + '</b><span class="tag ' + (p.side === 'long' ? 'up' : 'down') + '">' + SIDE[p.side] + (p.lev > 1 ? ' ' + p.lev + 'x' : '') + '</span><span class="tag">' + (p.hand ? '你交給團隊的' : p.ask ? '你請團隊判斷的' : p.src === 'deleg' ? '你委託的' : p.practice ? '練習單' : p.explore ? '試單' : '團隊判斷的') + '</span><div class="sub">進場 ' + fP(p.entry) + '　停損 ' + fP(p.sl) + '　停利 ' + fP(p.tp) + (p.until ? '　剩 ' + fLeft(p.until - now) : '') + '</div>' + thesisLine(p) + '</div><div class="right"><b class="' + cls(v) + '">' + fS(v) + '</b><div class="sub">' + fPct(v / p.margin) + (r != null ? '　' + fR(r) : '') + '</div></div></div><div class="row-actions"><button class="btn sm" data-act="closeId" data-id="' + p.id + '">平倉</button><button class="btn sm" data-act="takeover" data-id="' + p.id + '">改由我管</button>' + (p.sym !== state.settings.sym ? '<button class="btn sm" data-act="sym" data-id="' + esc(p.sym) + '">看圖</button>' : '') + '</div></div>';
+    return '<div class="row"><div class="row-main"><div><b>' + esc(p.sym) + '</b><span class="tag ' + (p.side === 'long' ? 'up' : 'down') + '">' + SIDE[p.side] + (p.lev > 1 ? ' ' + p.lev + 'x' : '') + '</span><span class="tag">' + (p.hand ? '你交給團隊的' : p.ask ? '你請團隊判斷的' : p.src === 'deleg' ? '你委託的' : p.practice ? '練習單' : p.explore ? '試單' : '團隊判斷的') + '</span><div class="sub">進場 ' + fP(p.entry) + '　停損 ' + fP(p.sl) + '　停利 ' + fP(p.tp) + (p.until ? '　剩 ' + fLeft(p.until - now) : '') + '</div>' + thesisLine(p) + planBrief(p) + '</div><div class="right"><b class="' + cls(v) + '">' + fS(v) + '</b><div class="sub">' + fPct(v / p.margin) + (r != null ? '　' + fR(r) : '') + '</div></div></div><div class="row-actions"><button class="btn sm" data-act="closeId" data-id="' + p.id + '">平倉</button><button class="btn sm" data-act="takeover" data-id="' + p.id + '">改由我管</button>' + (TS.journal.some((j) => j.id === p.id && j.plan) ? '<button class="btn sm" data-act="tplan" data-id="' + p.id + '">交易計畫</button>' : '') + (p.sym !== state.settings.sym ? '<button class="btn sm" data-act="sym" data-id="' + esc(p.sym) + '">看圖</button>' : '') + '</div></div>';
   });
   const ds = TS.delegs.map((d) => delegRow(d, now, true));
   return rows.concat(ds).join('');
@@ -72,7 +72,7 @@ function riskSvg(J) {
 function journalRows(J) {
   return J.slice(-10).reverse().map((j) => {
     const st = j.cancel ? '<span class="vd vx">不計</span>' : j.r == null ? '<span class="vd vo">進行中</span>' : j.ok ? '<span class="vd vy">對</span>' : '<span class="vd vn">錯</span>';
-    return '<div class="row jrow"><div class="row-main"><div>' + st + '<b>' + esc(j.sym) + '</b><span class="tag ' + (j.side === 'long' ? 'up' : 'down') + '">' + SIDE[j.side] + '</span><span class="sub">　' + Team.TYPES[j.type].name + (j.src === 'deleg' ? '・你委託' : j.practice ? '・練習單' : j.explore ? '・試單' : '') + '</span></div><div class="right"><b class="' + (j.r != null ? cls(j.r) : '') + '">' + (j.r != null ? L.fmtR(j.r) : '—') + '</b><div class="sub">預估 ' + (j.est != null ? L.fmtR(j.est) : '—') + (j.risk ? '　風險 ' + (j.risk * 100).toFixed(2) + '%' : '') + '</div></div></div><p class="jw">' + esc(fT(j.t0)) + '　' + esc(featTxt(j.f)) + '</p><p class="jw">為什麼做：' + esc(j.why || '—') + '</p>' + (j.con && j.con.length ? '<p class="jw">反方意見：' + esc(j.con.join('；')) + '</p>' : '') + (j.review ? '<p class="jw jr">檢討：' + esc(j.review) + '</p>' : '') + '</div>';
+    return '<div class="row jrow"><div class="row-main"><div>' + st + '<b>' + esc(j.sym) + '</b><span class="tag ' + (j.side === 'long' ? 'up' : 'down') + '">' + SIDE[j.side] + '</span><span class="sub">　' + Team.TYPES[j.type].name + (j.src === 'deleg' ? '・你委託' : j.practice ? '・練習單' : j.explore ? '・試單' : '') + '</span></div><div class="right"><b class="' + (j.r != null ? cls(j.r) : '') + '">' + (j.r != null ? L.fmtR(j.r) : '—') + '</b><div class="sub">預估 ' + (j.est != null ? L.fmtR(j.est) : '—') + (j.risk ? '　風險 ' + (j.risk * 100).toFixed(2) + '%' : '') + '</div></div></div><p class="jw">' + esc(fT(j.t0)) + '　' + esc(featTxt(j.f)) + '</p><p class="jw">為什麼做：' + esc(j.why || '—') + '</p>' + planLine(j) + (j.con && j.con.length ? '<p class="jw">反方意見：' + esc(j.con.join('；')) + '</p>' : '') + (j.review ? '<p class="jw jr">檢討：' + esc(j.review) + '</p>' : '') + '</div>';
   }).join('');
 }
 function ruleRows(list) {
@@ -134,10 +134,13 @@ function weekHTML() {
   const w0 = weekStart(now);
   const cur = C.filter((j) => j.t1 >= w0), last = C.filter((j) => j.t1 >= w0 - 7 * DAY && j.t1 < w0);
   const a = sumUp(cur), b = sumUp(last);
+  const wa = weekCalc(cur), wb = weekCalc(last);
+  const expC = (w) => (w.n ? '<b class="' + cls(w.exp) + '">' + L.fmtR(w.exp) + '</b><small>每筆約 ' + fS(w.ev) + ' USDT</small>' : '<b>—</b><small>沒有紀錄</small>');
+  const ddC = (w) => (w.n ? '<b class="' + (w.dd > 0 ? 'down' : '') + '">' + w.dd.toFixed(1) + 'R</b><small>約額度 ' + (w.ddp * 100).toFixed(2) + '%</small>' : '<b>—</b><small>沒有紀錄</small>');
   const cell = (x) => (x.n ? '<b class="' + cls(x.R) + '">' + L.fmtR(x.R) + '</b><small>' + x.n + ' 筆　勝率 ' + Math.round(x.wr * 100) + '%<br>' + fS(x.pnl) + ' USDT</small>' : '<b>—</b><small>沒有紀錄</small>');
   const grp = (J, keyOf, nameOf) => { const m = {}; for (const j of J) { const k = keyOf(j); if (k == null) continue; (m[k] = m[k] || []).push(j.r); } return Object.keys(m).map((k) => ({ name: nameOf(k), n: m[k].length, avg: m[k].reduce((x, y) => x + y, 0) / m[k].length })); };
   const base = cur.length >= 5 ? cur : cur.concat(last);
-  const bType = grp(base, (j) => j.type + ':' + j.side, (k) => Team.TYPES[k.split(':')[0]].name + SIDE[k.split(':')[1]]).sort((x, y) => y.avg - x.avg);
+  const bType = weekCalc(base).strat.map((x) => ({ k: x.k, name: stratName(x.k), n: x.n, avg: x.avg, wr: x.wr }));
   const bSec = grp(base, (j) => sectName(j.sym), (k) => k).sort((x, y) => y.avg - x.avg);
   const feats = [];
   for (const j of base) if (j.f) for (const fk of Object.keys(j.f)) if (j.f[fk] !== 'na' && L.FEATS[fk] && L.FEATS[fk][j.f[fk]]) feats.push({ k: fk + ':' + j.f[fk], r: j.r });
@@ -151,12 +154,28 @@ function weekHTML() {
   const au = auditRun();
   const auHTML = '<h4 class="rh">帳務稽核</h4><div class="verdict ' + (au.ok ? '' : 'down') + '" style="font-size:18px">' + (au.ok ? '帳務全部正確' : '發現問題，請看下面標紅的項目') + '</div><div class="list" style="margin-top:8px">' + au.items.map((x) => '<div class="row"><div class="row-main"><div>' + (x.ok ? '<span class="vd vy">對</span>' : x.warn ? '<span class="vd vo">注意</span>' : '<span class="vd vn">錯</span>') + '<b>' + esc(x.k) + '</b><div class="sub' + (x.ok || x.warn ? '' : ' down') + '">' + esc(x.d) + '</div></div></div></div>').join('') + '</div>';
   const past = TS.weeks.slice(0, 6);
-  const pastHTML = past.length ? '<h4 class="rh">過去的週報</h4><div class="list">' + past.map((w) => '<div class="row"><div class="row-main"><span>' + esc(fT(w.w).split(' ')[0]) + ' 那週' + (w.audit ? '' : '<span class="vd vn">帳務有誤</span>') + '</span><span class="sub">' + w.n + ' 筆　勝率 ' + (w.n ? Math.round((w.win / w.n) * 100) : 0) + '%　<b class="' + cls(w.R) + '">' + L.fmtR(w.R) + '</b>　<span class="' + cls(w.pnl) + '">' + fS(w.pnl) + '</span></span></div></div>').join('') + '</div>' : '';
-  return '<section><h3>週報　' + esc(fT(w0).split(' ')[0]) + ' 起</h3><div class="acc"><div><label>這週</label>' + cell(a) + '</div><div><label>上週</label>' + cell(b) + '</div><div><label>最好／最差一筆</label>' + (a.n ? '<b class="up">' + L.fmtR(a.best.r) + '</b><small>' + esc(a.best.sym) + '　最差 ' + esc(a.worst.sym) + ' ' + L.fmtR(a.worst.r) + '</small>' : '<b>—</b><small>這週還沒有</small>') + '</div></div>' + (say ? '<p class="say">' + say + '</p>' : '') +
-    (base.length ? '<h4 class="rh">哪種訊號賺錢' + (base === cur ? '' : '（這兩週）') + '</h4><div class="list">' + bType.map(ln).join('') + '</div><h4 class="rh">哪個板塊賺錢</h4><div class="list">' + bSec.map(ln).join('') + '</div>' : '') +
+  const pastHTML = past.length ? '<h4 class="rh">過去的週報</h4><div class="list">' + past.map((w) => '<div class="row"><div class="row-main"><span>' + esc(fT(w.w).split(' ')[0]) + ' 那週' + (w.audit ? '' : '<span class="vd vn">帳務有誤</span>') + '</span><span class="sub">' + w.n + ' 筆　勝率 ' + (w.n ? Math.round((w.win / w.n) * 100) : 0) + '%　<b class="' + cls(w.R) + '">' + L.fmtR(w.R) + '</b>　<span class="' + cls(w.pnl) + '">' + fS(w.pnl) + '</span>' + (w.exp != null ? '<br>期望值 ' + L.fmtR(w.exp) + '　最大回撤 ' + w.dd.toFixed(1) + 'R' + (w.strat && w.strat[0] ? '　最好 ' + esc(stratName(w.strat[0].k)) : '') : '') + '</span></div></div>').join('') + '</div>' : '';
+  return '<section><h3>週報　' + esc(fT(w0).split(' ')[0]) + ' 起</h3><div class="acc"><div><label>這週</label>' + cell(a) + '</div><div><label>上週</label>' + cell(b) + '</div><div><label>最好／最差一筆</label>' + (a.n ? '<b class="up">' + L.fmtR(a.best.r) + '</b><small>' + esc(a.best.sym) + '　最差 ' + esc(a.worst.sym) + ' ' + L.fmtR(a.worst.r) + '</small>' : '<b>—</b><small>這週還沒有</small>') + '</div></div><div class="acc" style="margin-top:10px"><div><label>期望值 這週</label>' + expC(wa) + '</div><div><label>期望值 上週</label>' + expC(wb) + '</div><div><label>最大回撤 這週／上週</label>' + (wa.n || wb.n ? '<b class="' + (wa.dd > 0 ? 'down' : '') + '">' + (wa.n ? wa.dd.toFixed(1) + 'R' : '—') + '</b><small>上週 ' + (wb.n ? wb.dd.toFixed(1) + 'R（額度 ' + (wb.ddp * 100).toFixed(2) + '%）' : '—') + '</small>' : '<b>—</b><small>沒有紀錄</small>') + '</div></div>' + (say ? '<p class="say">' + say + '</p>' : '') +
+    (base.length ? '<h4 class="rh">各策略表現' + (base === cur ? '' : '（這兩週）') + '</h4><div class="list">' + bType.map((x) => '<div class="row"><div class="row-main"><span><span class="vd ' + ST_CLS[stratOf(x.k)] + '">' + ST_NAME[stratOf(x.k)] + '</span>' + esc(x.name) + '</span><span class="sub">' + x.n + ' 筆　勝率 ' + Math.round(x.wr * 100) + '%　<b class="' + cls(x.avg) + '">平均 ' + L.fmtR(x.avg) + '</b></span></div></div>').join('') + '</div><h4 class="rh">哪個板塊賺錢</h4><div class="list">' + bSec.map(ln).join('') + '</div>' : '') +
     (good.length ? '<h4 class="rh">有效的條件</h4><div class="list">' + good.map(ln).join('') + '</div>' : '') + (badF.length ? '<h4 class="rh">虧錢的條件</h4><div class="list">' + badF.map(ln).join('') + '</div>' : '') +
     (thx.length ? '<p class="say">論點失效提早出場 ' + thx.length + ' 筆，平均 ' + L.fmtR(thx.reduce((x, j) => x + j.r, 0) / thx.length) + '。</p>' : '') +
-    auHTML + pastHTML + '<p class="say">週報從週一 0 點算起，每週一自動把上週存進「過去的週報」（最多 12 週）。條件至少 3 筆才列出。帳務稽核每次打開都重算：現金、持倉、掛單加總要等於起點加上之後所有成交的損益，差 0.01 USDT 就會標出來；段位升降或第一次接上即時行情時，對帳起點會重新設定。</p></section>';
+    auHTML + pastHTML + '<p class="say">週報從週一 0 點算起，每週一自動把上週存進「過去的週報」（最多 12 週），並在團隊動態和首頁通知你。期望值＝平均每筆賺幾 R；最大回撤＝照時間順序累積，從最高點最多回落幾 R（括號是換算成團隊額度的百分比）。條件至少 3 筆才列出。帳務稽核每次打開都重算：現金、持倉、掛單加總要等於起點加上之後所有成交的損益，差 0.01 USDT 就會標出來；段位升降或第一次接上即時行情時，對帳起點會重新設定。</p></section>';
+}
+function planBrief(p) {
+  const j = TS.journal.find((x) => x.id === p.id);
+  if (!j || !j.plan) return '';
+  return '<div class="sub">計畫：' + (j.plan.rr ? '風險報酬比 1 : ' + j.plan.rr.toFixed(1) + '　' : '') + '失效＝' + esc(j.plan.inv[0] || '') + (j.plan.inv.length > 1 ? ' 等 ' + j.plan.inv.length + ' 條' : '') + '</div>';
+}
+function planSheet(id) {
+  const j = TS.journal.find((x) => x.id === id);
+  if (!j || !j.plan) return;
+  const p = j.plan;
+  const row = (k, v) => '<div class="row"><div class="row-main"><span>' + k + '</span><b>' + v + '</b></div></div>';
+  openSheet('plan', '<div class="sub">' + esc(fT(j.t0)) + ' 進場</div><h2>' + esc(j.sym) + ' ' + SIDE[j.side] + '　交易計畫</h2>' +
+    '<div class="list" style="margin-top:12px">' + row('進場', fP(p.e)) + row('停損', fP(p.sl)) + row('停利', fP(p.tp)) + row('風險報酬比', p.rr ? '1 : ' + p.rr.toFixed(1) : '—') + row('風險', j.risk ? (j.risk * 100).toFixed(2) + '% 額度' : '你的每筆金額') + '</div>' +
+    '<h4 class="rh">進場理由</h4><p class="say">' + esc(Team.TYPES[j.type].name + '：' + p.why) + '</p><p class="say">' + esc(j.why || '') + '</p>' +
+    '<h4 class="rh">什麼情況代表計畫失效</h4><ol class="plan">' + p.inv.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' +
+    '<h4 class="rh">管單方式</h4><p class="say">賺 1R 停損移到打平；賺 1.5R 後停損跟著最近 6 根' + (j.side === 'long' ? '低點' : '高點') + '移動；停利上限 4R。</p><div class="cta"><button class="btn quiet" data-act="x">關閉</button></div>');
 }
 function thesisLine(p) {
   if (p.src === 'deleg') return '';

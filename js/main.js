@@ -40,7 +40,7 @@ async function boot() {
   if (XL.addEventListener) XL.addEventListener('change', () => { S.hover = null; render(); });
   for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   const h = (location.hash || '').slice(1);
-  S.view = ['trade', 'team', 'learn', 'stats'].includes(h) ? h : 'trade';
+  S.view = ['home', 'trade', 'team', 'learn', 'stats'].includes(h) ? h : 'home';
   for (const k of Object.keys(state.lastPrices)) S.prices[k] = state.lastPrices[k];
   setMode('connecting', false);
   render();

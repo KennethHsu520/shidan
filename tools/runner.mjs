@@ -56,7 +56,8 @@ const STATUS = () => ({
   journal: TS.journal.length, shadows: (TS.shadows || []).length, loaded: TS.loaded + '/' + TS.total,
   replay: TS.gapFrom != null, err: TS.err || null, sync: SY.err || null,
   block: (() => { try { return guard().block || null; } catch (e) { return null; } })(),
-  auto: TS.auto, pct: state.settings.teamPct,
+  auto: TS.auto, pct: state.settings.teamPct, fut: MD.src || null, liq: (typeof WH !== 'undefined' && WH.lSrc) || null,
+  strat: Object.keys(TS.strat || {}).filter((k) => TS.strat[k].st !== 'new' && TS.strat[k].st !== 'normal').map((k) => k + ' ' + TS.strat[k].st),
   veto: (TS.shadows || []).filter((x) => x.barT > Date.now() - 3600000).reduce((a, x) => { a[x.cat] = (a[x.cat] || 0) + 1; return a; }, {})
 });
 

@@ -1,4 +1,5 @@
 function onAct(act, idRaw, el) {
+  if (homeAct(act)) return;
   if (teamAct(act, idRaw)) return;
   if (proAct(act, idRaw, el)) return;
   const id = /^-?\d+(\.\d+)?$/.test(idRaw || '') ? parseFloat(idRaw) : idRaw;

@@ -85,7 +85,7 @@ function render() {
   const v = $('#view');
   const top = v.scrollTop;
   v.classList.toggle('fixed', S.view === 'trade');
-  v.innerHTML = S.view === 'trade' ? viewTrade() : S.view === 'team' ? viewTeam() : S.view === 'learn' ? viewLearn() : viewStats();
+  v.innerHTML = S.view === 'home' ? viewHome() : S.view === 'trade' ? viewTrade() : S.view === 'team' ? viewTeam() : S.view === 'learn' ? viewLearn() : viewStats();
   v.scrollTop = S.view === 'trade' ? 0 : top;
   $$('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.v === S.view));
   $('#rankPill').textContent = '段位 ' + state.rank + ' ' + E.RANKS[state.rank].name;

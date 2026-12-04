@@ -31,10 +31,12 @@
   - `whale.js` 巨鯨觀察員（大單、爆倉、大戶多空比）
   - `shadow.js` 否決紀錄、影子單、團隊動態、冷場練習單
   - `risk.js` 週報、稽核、防守規則、反方審查
+  - `strategy.js` 策略淘汰制、每日筆數上限、交易計畫、週報計算
   - `replay.js` 離線補跑
   - `runtime.js` 掃描、下單、管單
   - `delegation.js` 請團隊判斷、委託
   - `panels.js`、`analysis.js`、`view.js` 團隊頁
+- `js/app/home.js`：首頁「今天該不該交易」（放在團隊檔案後面載入）
 - `js/main.js`：啟動
 - `icons/`：網頁與主畫面圖示
 

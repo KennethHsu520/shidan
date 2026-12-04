@@ -224,8 +224,8 @@ function dataCheck() {
   add('掃描用 5 分 K', age(TS.lastScan) < 180000 ? 'ok' : TS.lastScan ? 'bad' : 'wait', TS.lastScan ? '最後掃描 ' + ago(TS.lastScan) : '還沒掃描');
   add('時光機回測', TS.results ? 'ok' : 'wait', TS.results ? (TS.samples || []).length + ' 份樣本，' + ago(TS.loadedAt) + '讀完' : '還在讀取');
   if (S.mode === 'live') {
-    add('資金費率', MD.ok.fund === true ? 'ok' : MD.ok.fund === false ? 'bad' : 'wait', MD.ok.fund === false ? '幣安期貨讀取失敗，相關條件不列入' : MD.ok.fund ? '幣安期貨，' + ago(MD.t) + '更新' : '讀取中');
-    add('未平倉量', MD.ok.oi === true ? 'ok' : MD.ok.oi === false ? 'bad' : 'wait', MD.ok.oi === false ? '讀取失敗，相關條件不列入' : MD.ok.oi ? '幣安期貨' : '讀取中');
+    add('資金費率', MD.ok.fund === true ? 'ok' : MD.ok.fund === false ? 'bad' : 'wait', MD.ok.fund === false ? '幣安期貨和 Gate.io 都讀取失敗，相關條件不列入' : MD.ok.fund ? srcName() + '，' + ago(MD.t) + '更新' : '讀取中');
+    add('未平倉量', MD.ok.oi === true ? 'ok' : MD.ok.oi === false ? 'bad' : 'wait', MD.ok.oi === false ? '讀取失敗，相關條件不列入' : MD.ok.oi ? srcName() : '讀取中');
     const fg = MD.fg.length ? MD.fg[MD.fg.length - 1] : null;
     add('恐懼貪婪指數', fg && age(fg.t) < 2 * 86400000 ? 'ok' : MD.ok.fg === false ? 'bad' : 'wait', fg ? 'alternative.me，資料日期 ' + fYMD(fg.t) : '讀取中');
     const bd = MD.btcD ? MD.btcD[MD.btcD.length - 1] : null;
