@@ -1,0 +1,22 @@
+name: 連線測試
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for u in \
+            "https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP" \
+            "https://www.okx.com/api/v5/public/open-interest?instType=SWAP" \
+            "https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio-contract?instId=BTC-USDT-SWAP&period=1H" \
+            "https://www.okx.com/api/v5/public/liquidation-orders?instType=SWAP&state=filled&uly=BTC-USDT" \
+            "https://api.bybit.com/v5/market/tickers?category=linear&symbol=BTCUSDT" \
+            "https://api.bytick.com/v5/market/tickers?category=linear&symbol=BTCUSDT" \
+            "https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT" \
+            "https://api.gateio.ws/api/v4/futures/usdt/contracts/BTC_USDT" \
+            "https://api.bitget.com/api/v2/mix/market/current-fund-rate?symbol=BTCUSDT&productType=usdt-futures" \
+            "https://contract.mexc.com/api/v1/contract/funding_rate/BTC_USDT" ; do
+            c=$(curl -s -m 15 -o /tmp/o -w "%{http_code}" "$u"); echo "$c $u"; head -c 300 /tmp/o; echo; done
+          c=$(curl -s -m 15 -o /tmp/o -w "%{http_code}" -X POST -H 'Content-Type: application/json' -d '{"type":"metaAndAssetCtxs"}' https://api.hyperliquid.xyz/info); echo "$c hyperliquid"; head -c 400 /tmp/o; echo
