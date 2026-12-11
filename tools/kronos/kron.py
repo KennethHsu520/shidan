@@ -101,9 +101,42 @@ def prep(rows):
     return xn, mean, std
 
 
-def paths(tokenizer, model, max_ctx, series, pred_len, samples, T=1.0, top_p=0.9, clip=5):
+def rope(x, cos, sin):
+    a, b = x.chunk(2, dim=-1)
+    return x * cos + torch.cat((-b, a), dim=-1) * sin
+
+
+def forward_cached(model, x, cache, pos0):
+    B, T, _ = x.shape
+    for li, layer in enumerate(model.transformer):
+        att = layer.self_attn
+        H, hd = att.n_heads, att.head_dim
+        h = layer.norm1(x)
+        q = att.q_proj(h).view(B, T, H, hd).transpose(1, 2)
+        k = att.k_proj(h).view(B, T, H, hd).transpose(1, 2)
+        v = att.v_proj(h).view(B, T, H, hd).transpose(1, 2)
+        inv = att.rotary.inv_freq
+        t = torch.arange(pos0, pos0 + T, device=x.device).type_as(inv)
+        fr = torch.einsum('i,j->ij', t, inv)
+        emb = torch.cat((fr, fr), dim=-1)
+        cos, sin = emb.cos()[None, None], emb.sin()[None, None]
+        q, k = rope(q, cos, sin), rope(k, cos, sin)
+        if li in cache:
+            k = torch.cat([cache[li][0], k], dim=2)
+            v = torch.cat([cache[li][1], v], dim=2)
+        cache[li] = (k, v)
+        o = torch.nn.functional.scaled_dot_product_attention(q, k, v, is_causal=T > 1)
+        o = o.transpose(1, 2).contiguous().view(B, T, att.d_model)
+        x = x + att.out_proj(o)
+        x = x + layer.ffn(layer.norm2(x))
+    return model.norm(x)
+
+
+def paths(tokenizer, model, max_ctx, series, pred_len, samples, T=1.0, top_p=0.9, clip=5, chunk=64):
     xs, xst, yst, means, stds = [], [], [], [], []
+    keep = max_ctx - pred_len + 1
     for rows in series:
+        rows = rows[-keep:]
         xn, mean, std = prep(rows)
         ts = [k['t'] for k in rows]
         fut = [ts[-1] + HOUR * (i + 1) for i in range(pred_len)]
@@ -112,36 +145,44 @@ def paths(tokenizer, model, max_ctx, series, pred_len, samples, T=1.0, top_p=0.9
         yst.append(stamps(fut))
         means.append(mean)
         stds.append(std)
+    if len({len(a) for a in xs}) != 1:
+        raise ValueError('series must have equal length')
     B = len(series)
+    L = xs[0].shape[0]
+    x = torch.clip(torch.from_numpy(np.stack(xs)).float(), -clip, clip)
+    x_stamp = torch.from_numpy(np.stack(xst)).float()
+    y_stamp = torch.from_numpy(np.stack(yst)).float()
+    x = x.unsqueeze(1).repeat(1, samples, 1, 1).reshape(-1, L, x.size(2))
+    x_stamp = x_stamp.unsqueeze(1).repeat(1, samples, 1, 1).reshape(-1, L, x_stamp.size(2))
+    y_stamp = y_stamp.unsqueeze(1).repeat(1, samples, 1, 1).reshape(-1, pred_len, y_stamp.size(2))
+    full_stamp = torch.cat([x_stamp, y_stamp], dim=1)
+    zs = []
     with torch.no_grad():
-        x = torch.from_numpy(np.stack(xs)).float()
-        x_stamp = torch.from_numpy(np.stack(xst)).float()
-        y_stamp = torch.from_numpy(np.stack(yst)).float()
-        x = torch.clip(x, -clip, clip)
-        L = x.size(1)
-        x = x.unsqueeze(1).repeat(1, samples, 1, 1).reshape(-1, L, x.size(2))
-        x_stamp = x_stamp.unsqueeze(1).repeat(1, samples, 1, 1).reshape(-1, L, x_stamp.size(2))
-        y_stamp = y_stamp.unsqueeze(1).repeat(1, samples, 1, 1).reshape(-1, pred_len, y_stamp.size(2))
-        tok = tokenizer.encode(x, half=True)
-        pre, post = tok[0], tok[1]
-        full_stamp = torch.cat([x_stamp, y_stamp], dim=1)
-        for i in range(pred_len):
-            cur = L + i
-            s = max(0, cur - max_ctx)
-            s1_logits, ctx = model.decode_s1(pre[:, s:cur], post[:, s:cur], full_stamp[:, s:cur, :].contiguous())
-            a = sample_from_logits(s1_logits[:, -1, :], temperature=T, top_k=0, top_p=top_p, sample_logits=True)
-            s2_logits = model.decode_s2(ctx, a)
-            b = sample_from_logits(s2_logits[:, -1, :], temperature=T, top_k=0, top_p=top_p, sample_logits=True)
-            pre = torch.cat([pre, a.reshape(-1, 1)], dim=1)
-            post = torch.cat([post, b.reshape(-1, 1)], dim=1)
-        total = L + pred_len
-        s = max(0, total - max_ctx)
-        z = tokenizer.decode([pre[:, s:total].contiguous(), post[:, s:total].contiguous()], half=True)
-        z = z.reshape(B, samples, z.size(1), z.size(2)).cpu().numpy()[:, :, -pred_len:, :]
-    out = []
-    for i in range(B):
-        out.append(z[i] * (stds[i] + 1e-5) + means[i])
-    return out
+        for c0 in range(0, x.size(0), chunk):
+            xc = x[c0:c0 + chunk]
+            st = full_stamp[c0:c0 + chunk]
+            n = xc.size(0)
+            tok = tokenizer.encode(xc, half=True)
+            pre, post = tok[0], tok[1]
+            cache = {}
+            emb = model.embedding([pre, post]) + model.time_emb(st[:, :L, :])
+            ctx = forward_cached(model, emb, cache, 0)
+            for i in range(pred_len):
+                last = ctx[:, -1:, :]
+                a = sample_from_logits(model.head(last)[:, -1, :], temperature=T, top_k=0, top_p=top_p, sample_logits=True)
+                b = sample_from_logits(model.decode_s2(ctx, a)[:, -1, :], temperature=T, top_k=0, top_p=top_p, sample_logits=True)
+                pre = torch.cat([pre, a.reshape(-1, 1)], dim=1)
+                post = torch.cat([post, b.reshape(-1, 1)], dim=1)
+                if i < pred_len - 1:
+                    pos = L + i
+                    e = model.embedding([a.reshape(-1, 1), b.reshape(-1, 1)]) + model.time_emb(st[:, pos:pos + 1, :])
+                    ctx = torch.cat([ctx, forward_cached(model, e, cache, pos)], dim=1)
+            total = L + pred_len
+            s = max(0, total - max_ctx)
+            z = tokenizer.decode([pre[:, s:total].contiguous(), post[:, s:total].contiguous()], half=True)
+            zs.append(z[:, -pred_len:, :])
+    z = torch.cat(zs, dim=0).reshape(B, samples, pred_len, -1).cpu().numpy()
+    return [z[i] * (stds[i] + 1e-5) + means[i] for i in range(B)]
 
 
 def summarize(p, c0):

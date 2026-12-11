@@ -82,7 +82,7 @@ def main():
         'int': '1h',
         'pred': PRED,
         'samples': SAMPLES,
-        'ctx': L,
+        'ctx': min(L, ctx - PRED + 1),
         'secs': round(took, 1),
         'coins': coins,
         'live': live,

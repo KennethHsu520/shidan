@@ -3,7 +3,7 @@ name: Kronos 預測
 on:
   schedule:
     - cron: '4 * * * *'
-    - cron: '35 5 * * 1'
+    - cron: '35 5 * * *'
   workflow_dispatch:
     inputs:
       backtest:
@@ -30,7 +30,7 @@ env:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,10 +57,10 @@ jobs:
           fi
           ls -la out
       - name: 歷史回測
-        if: github.event_name == 'push' || inputs.backtest || github.event.schedule == '35 5 * * 1'
+        if: github.event_name == 'push' || inputs.backtest || github.event.schedule == '35 5 * * *'
         run: python tools/kronos/backtest.py out
         env:
-          BT_MIN: '25'
+          BT_MIN: '35'
       - name: 預測未來 24 小時
         run: python tools/kronos/forecast.py out
       - name: 上傳預測資料
