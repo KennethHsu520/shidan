@@ -244,14 +244,14 @@ const TeamLearn = (() => {
   function build(samples, journal, shadows) {
     const kb = { key: {}, cell: {} };
     const add = (key, f, r, w) => {
-      const a = kb.key[key] || (kb.key[key] = { n: 0, s: 0, live: 0, liveS: 0 });
-      a.n += w; a.s += r * w;
+      const a = kb.key[key] || (kb.key[key] = { n: 0, s: 0, ss: 0, w2: 0, live: 0, liveS: 0 });
+      a.n += w; a.s += r * w; a.ss += r * r * w; a.w2 += w * w;
       if (w > 1) { a.live += 1; a.liveS += r; }
       for (const fk of Object.keys(FEATS)) {
         if (f[fk] == null || f[fk] === 'na') continue;
         const ck = key + '|' + fk + ':' + f[fk];
-        const c = kb.cell[ck] || (kb.cell[ck] = { n: 0, s: 0, live: 0, liveS: 0 });
-        c.n += w; c.s += r * w;
+        const c = kb.cell[ck] || (kb.cell[ck] = { n: 0, s: 0, ss: 0, w2: 0, live: 0, liveS: 0 });
+        c.n += w; c.s += r * w; c.ss += r * r * w; c.w2 += w * w;
         if (w > 1) { c.live += 1; c.liveS += r; }
       }
     };
@@ -278,6 +278,16 @@ const TeamLearn = (() => {
     return { est: parts.length ? sum / parts.length : base, base, n: a.n, parts };
   }
 
+  const RULE_T = 2;
+  function tStat(c) {
+    if (!c || !(c.n > 0)) return 0;
+    const avg = c.s / c.n;
+    if (c.ss == null || !(c.w2 > 0)) return avg < 0 ? -Infinity : avg > 0 ? Infinity : 0;
+    const nEff = (c.n * c.n) / c.w2;
+    const v = Math.max(0, c.ss / c.n - avg * avg) * (nEff > 1 ? nEff / (nEff - 1) : 1);
+    const se = Math.sqrt(v / Math.max(1, nEff));
+    return se > 0 ? avg / se : avg < 0 ? -Infinity : avg > 0 ? Infinity : 0;
+  }
   function rules(kb, minN) {
     const m = minN || 15;
     const out = [];
@@ -285,11 +295,12 @@ const TeamLearn = (() => {
       const c = kb.cell[ck];
       if (c.n < m) continue;
       const avg = c.s / c.n;
+      const t = tStat(c);
       const [key, fv] = ck.split('|');
       const [fk, val] = fv.split(':');
       if (SHADOW_MIN[fk] && c.n < SHADOW_MIN[fk]) continue;
-      if (avg < -0.1) out.push({ kind: 'avoid', key, fk, val, n: c.n, live: c.live, avg });
-      else if (avg > 0.25) out.push({ kind: 'prefer', key, fk, val, n: c.n, live: c.live, avg });
+      if (avg < -0.1 && t <= -RULE_T) out.push({ kind: 'avoid', key, fk, val, n: c.n, live: c.live, avg, t });
+      else if (avg > 0.25 && t >= RULE_T) out.push({ kind: 'prefer', key, fk, val, n: c.n, live: c.live, avg, t });
     }
     out.sort((a, b) => (a.kind === b.kind ? (a.kind === 'avoid' ? a.avg - b.avg : b.avg - a.avg) : a.kind === 'avoid' ? -1 : 1));
     return out;
@@ -385,6 +396,6 @@ const TeamLearn = (() => {
     }
     return { n, hit, rate: n ? hit / n : null };
   }
-  return { SHADOW_MIN, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
+  return { SHADOW_MIN, tStat, RULE_T, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
 })();
 if (typeof module !== 'undefined') module.exports.Learn = TeamLearn;

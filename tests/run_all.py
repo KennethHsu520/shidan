@@ -114,10 +114,12 @@ def ui_tests(W, Hh, port):
     for v in ['team', 'learn', 'stats', 'trade', 'home']:
         pg.evaluate('v => go(v)', v); pg.wait_for_timeout(500); pg.screenshot(path=H.OUT + tag + '-' + v + '.png')
     pg.evaluate("() => { go('team'); onAct('tmore'); }"); pg.wait_for_timeout(600); pg.screenshot(path=H.OUT + tag + '-team-more.png', full_page=False)
-    more = pg.evaluate("() => ({ on: S.teamMore, whale: document.querySelector('#view').innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
+    more = pg.evaluate("() => ({ on: S.teamMore, whale: (document.querySelector('#view .cols') || {}).innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
     pg.evaluate("() => onAct('tmore')"); pg.wait_for_timeout(300)
-    less = pg.evaluate("() => ({ on: S.teamMore, whale: document.querySelector('#view').innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
+    less = pg.evaluate("() => ({ on: S.teamMore, whale: (document.querySelector('#view .cols') || {}).innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
     check(tag + '：團隊頁專業分析可以展開收起，策略淘汰制一直在', more['on'] and more['whale'] and more['strat'] and not less['on'] and not less['whale'] and less['strat'], [more, less])
+    of = pg.evaluate("""() => { go('team'); const n = document.querySelectorAll('#view .crew').length; const live = !!document.querySelector('#view .live .stream, #view .live .empty'); teamLog('測試：風控長紀錄', '風控長'); refreshTeam(); onAct('tcrew', 'risk'); const sh = S.sheetKind === 'crew' && document.querySelector('#sheetBody').innerText.includes('測試：風控長紀錄'); closeSheet(); const bad = CREW.map((c) => crewState(c)).filter((x) => !ST_TXT[x.st] || !x.task).length; return { n, crew: CREW.length, live, sh, bad }; }""")
+    check(tag + '：團隊頁每位成員都顯示真實狀態、即時動態，點成員看工作紀錄', of['n'] == of['crew'] and of['live'] and of['sh'] and of['bad'] == 0, of)
     check(tag + '：五個分頁都能打開', not errs, errs[:3])
     stop()
 
@@ -189,6 +191,7 @@ def team_tests(port):
       for (let i = 0; i < 8; i++) TS.journal.push({ id: 710000 + i, t0: old + 200 + i, t1: base - 2000000 + i, sym: 'ETH', type: 'pullback', side: 'short', f: null, src: 'auto', r: 0.6, riskReal: 0.005, pnl: 3, why: '' });
       stratRun(true);
       out.st = { bo: stratOf('breakout:long'), pb: stratOf('pullback:short'), fib: stratOf('fib:long'), other: stratOf('grail:long') };
+      for (const p of state.positions.filter((x) => x.owner === 'team' && ['SUI', 'DOT', 'LINK'].includes(x.sym))) E.closePosition(state, p.id, S.prices[p.sym], Date.now(), 'manual', S.prices);
       const px = S.prices.SUI;
       const sig = { id: 'X1', sym: 'SUI', type: 'breakout', side: 'long', plan: { entry: px, stop: px * 0.99, target: px * 1.04, dist: px * 0.01 }, barT: base, f: { align: 'flat' }, grade: 'A', dec: { go: true, est: 0.3, why: 't' } };
       out.benchBlock = [teamTrade(sig, 'auto', false), sig.bcat];
@@ -237,6 +240,18 @@ def team_tests(port):
     check('團隊：每週一自動存上週週報（含期望值、回撤、各策略）並通知', r2['roll'] and r2['roll']['n'] == 3 and abs(r2['roll']['exp'] - 0.833) < 0.001 and abs(r2['roll']['dd'] - 0.5) < 1e-9 and r2['roll']['strat'] == 1 and r2['roll']['feed'], r2['roll'])
     ft = r2['feat']
     check('團隊：新學習條件（60 小時滾動夏普、恐慌時資金費率反向）', ft['up'] > 3 and abs(ft['flat']) < 1.5 and ft['panic'] == 'panic' and ft['contra'] == 'contra' and ft['withC'] == 'with' and ft['norm'] == 'normal' and ft['z'] > 4 and r2['featKeys'][0] and r2['featKeys'][1] in ('panic', 'contra', 'na'), [ft, r2['featKeys']])
+    st = pg.evaluate("""() => {
+      const kb = { key: {}, cell: {} };
+      const mk = (rs) => { const c = { n: 0, s: 0, ss: 0, w2: 0, live: 0 }; for (const r of rs) { c.n++; c.s += r; c.ss += r * r; c.w2++; } return c; };
+      kb.cell['pullback:long|vol:high'] = mk(Array.from({ length: 16 }, (_, i) => (i % 2 ? 1.2 : -1.5)));
+      kb.cell['pullback:long|vol:low'] = mk(Array.from({ length: 30 }, (_, i) => -0.6 + (i % 3) * 0.1));
+      kb.cell['pullback:long|rsi:low'] = mk(Array.from({ length: 30 }, (_, i) => 0.6 + (i % 3) * 0.1));
+      const R = L.rules(kb);
+      const merged = JSON.parse(shMerge(JSON.stringify({ v: 1, s: [{ id: 'a', barT: 1, r: null }, { id: 'b', barT: 2, r: 0.5 }], feed: [{ t: 1, who: 'x', text: 'p' }] }), JSON.stringify({ v: 1, s: [{ id: 'a', barT: 1, r: -1 }, { id: 'c', barT: 3, r: null }], feed: [{ t: 2, who: 'y', text: 'q' }, { t: 1, who: 'x', text: 'p' }] })));
+      return { noise: R.some((r) => r.fk === 'vol' && r.val === 'high'), avoid: R.some((r) => r.kind === 'avoid' && r.val === 'low' && r.fk === 'vol'), prefer: R.some((r) => r.kind === 'prefer' && r.fk === 'rsi'), ms: merged.s.map((x) => x.id + ':' + x.r).join(','), mf: merged.feed.length };
+    }""")
+    check('團隊：守則要統計顯著才成立（巧合不會變守則）', not st['noise'] and st['avoid'] and st['prefer'], st)
+    check('團隊：手機和雲端的影子單、團隊動態合併同步', st['ms'] == 'a:-1,b:0.5,c:null' and st['mf'] == 2, st)
     check('團隊：沒有錯誤', not errs, errs[:3])
     stop()
 

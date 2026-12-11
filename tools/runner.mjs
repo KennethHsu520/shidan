@@ -61,6 +61,23 @@ const STATUS = () => ({
   veto: (TS.shadows || []).filter((x) => x.barT > Date.now() - 3600000).reduce((a, x) => { a[x.cat] = (a[x.cat] || 0) + 1; return a; }, {})
 });
 
+const PERF = () => {
+  const C = TS.journal.filter((j) => !j.cancel && j.src !== 'deleg' && j.r != null);
+  const agg = (A) => (A.length ? { n: A.length, avg: +(A.reduce((a, j) => a + j.r, 0) / A.length).toFixed(3), wr: +(A.filter((j) => j.r > 0).length / A.length).toFixed(2) } : { n: 0 });
+  const by = {};
+  for (const j of C) (by[j.type + ':' + j.side] = by[j.type + ':' + j.side] || []).push(j);
+  const sh = {};
+  for (const x of (TS.shadows || []).filter((x) => x.r != null)) (sh[x.cat] = sh[x.cat] || []).push(x);
+  const R = TS.rules || [];
+  return {
+    all: agg(C), last50: agg(C.slice(-50)), practice: agg(C.filter((j) => j.practice)), explore: agg(C.filter((j) => j.explore)),
+    strat: Object.fromEntries(Object.keys(by).map((k) => [k, agg(by[k])])),
+    shadow: Object.fromEntries(Object.keys(sh).map((k) => [k, agg(sh[k])])),
+    rules: { avoid: R.filter((r) => r.kind === 'avoid').length, prefer: R.filter((r) => r.kind === 'prefer').length },
+    tune: TS.tune || null, span: C.length ? [new Date(C[0].t0).toISOString().slice(0, 16), new Date(C[C.length - 1].t0).toISOString().slice(0, 16)] : null
+  };
+};
+
 async function main() {
   const gist = await findGist();
   if (!gist) { log('找不到雲端同步資料。請先在網站「成績 → 設定 → 雲端同步」連上 GitHub。'); return; }
@@ -88,6 +105,7 @@ async function main() {
     await browser.close(); srv.close(); return;
   }
   log('已接上真實行情，開始運作', RUN_MIN, '分鐘。', JSON.stringify(st));
+  try { log('團隊成績：', JSON.stringify(await page.evaluate(PERF))); } catch (e) { log('讀不到團隊成績'); }
   const end = t0 + RUN_MIN * 60000;
   let last = 0;
   while (Date.now() < end) {
@@ -106,6 +124,7 @@ async function main() {
       return { pushed: !SY.err, err: SY.err || null };
     });
     log('結束：', JSON.stringify(fin), JSON.stringify(await page.evaluate(STATUS)));
+    log('團隊成績：', JSON.stringify(await page.evaluate(PERF)));
   } catch (e) { log('結束時上傳失敗：', String(e.message || e)); }
   await browser.close();
   srv.close();

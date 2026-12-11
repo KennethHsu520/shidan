@@ -37,8 +37,13 @@ async function krLoad(force) {
     if (!r.ok) throw new Error('http');
     const d = krClean(await r.json());
     if (!d) throw new Error('bad');
+    const prev = KR.d;
     KR.d = d;
     KR.err = null;
+    if ((!prev || prev.made !== d.made) && typeof teamLog === 'function') {
+      const top = Object.keys(d.coins).filter((k) => krCoin(k)).sort((a, b) => Math.abs(d.coins[b].up4 - 0.5) - Math.abs(d.coins[a].up4 - 0.5)).slice(0, 3);
+      if (top.length) teamLog('Kronos 更新 ' + Object.keys(d.coins).length + ' 個幣的預測；4 小時最有把握：' + top.map((k) => k + (d.coins[k].up4 >= 0.5 ? ' 漲 ' : ' 跌 ') + Math.round(Math.max(d.coins[k].up4, 1 - d.coins[k].up4) * 100) + '%').join('、'), 'AI 預測員');
+    }
   } catch (e) { KR.err = '讀不到 Kronos 預測'; }
   KR.t = Date.now();
   KR.busy = false;

@@ -51,13 +51,30 @@ function syApply(d) {
   SY.applying = true;
   localStorage.setItem(KEY, d.a);
   if (d.tm) localStorage.setItem('gaoqian.team', d.tm); else localStorage.removeItem('gaoqian.team');
+  if (typeof d.sh === 'string' && d.sh.length < 3000000) { try { localStorage.setItem('gaoqian.shadow', shMerge(localStorage.getItem('gaoqian.shadow') || '', d.sh)); } catch (e) { SY.err = null; } }
   const c = syRead(); c.h = d.h; c.t = d.t; c.pushedH = d.h; c.ready = true; syWrite(c);
   return true;
 }
 function syPayload() {
   const L0 = syLocal();
   const c = syRead();
-  return { v: 1, t: c.t || Date.now(), h: L0.h, dev: syDev(), a: L0.a, tm: L0.tm };
+  let sh = '';
+  try { sh = localStorage.getItem('gaoqian.shadow') || ''; } catch (e) { sh = ''; }
+  return { v: 1, t: c.t || Date.now(), h: L0.h, dev: syDev(), a: L0.a, tm: L0.tm, sh };
+}
+function shMerge(a, b) {
+  let A = null, B = null;
+  try { A = JSON.parse(a); } catch (e) { A = null; }
+  try { B = JSON.parse(b); } catch (e) { B = null; }
+  if (!B || !Array.isArray(B.s)) return a || '';
+  if (!A || !Array.isArray(A.s)) return b;
+  const m = new Map();
+  for (const x of A.s.concat(B.s)) { if (!x || typeof x.id !== 'string') continue; const o = m.get(x.id); if (!o || (o.r == null && x.r != null)) m.set(x.id, x); }
+  const s = Array.from(m.values()).sort((x, y) => (x.barT || 0) - (y.barT || 0)).slice(-500);
+  const f = new Map();
+  for (const x of (Array.isArray(A.feed) ? A.feed : []).concat(Array.isArray(B.feed) ? B.feed : [])) if (x && typeof x.t === 'number' && typeof x.text === 'string') f.set(x.t + '|' + x.text, x);
+  const feed = Array.from(f.values()).sort((x, y) => x.t - y.t).slice(-300);
+  return JSON.stringify({ v: 1, s, feed });
 }
 async function syPush(force) {
   if (RUNNER && (!SY.runnerOk || TS.yield)) return;
