@@ -159,6 +159,34 @@ function hdrEq() {
   const u2 = Math.round(un * 100) / 100;
   const h = '可用 ' + fU(state.cash) + (state.positions.length ? '　<span class="' + cls(u2) + '">未實現 ' + fS(u2) + '</span>' : '');
   if (sub.dataset.h !== h) { sub.dataset.h = h; sub.innerHTML = h; sub.className = ''; }
+  const tk = $('#hdTick');
+  if (tk) {
+    const b = S.prices.BTC, c = S.chg.BTC;
+    const th = b > 0 ? 'BTC <b>' + fP(b) + '</b>' + (c != null ? ' <span class="' + cls(c) + '">' + fPct(c) + '</span>' : '') : '';
+    if (tk.dataset.h !== th) { tk.dataset.h = th; tk.innerHTML = th; }
+  }
+  sbarUpdate();
+}
+const APP_VER = '2026.12.11';
+function sbarUpdate() {
+  const el = $('#sbar');
+  if (!el || !WIDE.matches) return;
+  const now = Date.now();
+  if (now - (S.sbarT || 0) < 1000) return;
+  S.sbarT = now;
+  const mode = S.mode === 'live' ? (S.stale ? '行情重新連線中' : '行情即時') : S.mode === 'sim' ? '練習行情' : S.mode === 'connecting' ? '連線中' : '行情中斷';
+  const on = typeof TS !== 'undefined' && TS.auto && state.settings.teamPct > 0;
+  let crew = '';
+  try { crew = CREW.filter((c) => { const st = crewState(c).st; return st === 'on' || st === 'warn'; }).length + ' / ' + CREW.length + ' 位成員工作中'; } catch (e) { crew = ''; }
+  const items = [
+    '<span class="sd ' + (S.mode === 'live' && !S.stale ? 'ok' : '') + '"></span>' + mode,
+    typeof MD !== 'undefined' && MD.src ? '期貨資料 ' + esc(srcName()) : '',
+    '團隊' + (on ? '自己找單中' : '只找訊號') + (crew ? '・' + crew : ''),
+    typeof cloudTeamTxt === 'function' ? esc(cloudTeamTxt()) : '',
+    typeof syncStatus === 'function' ? '同步：' + esc(syncStatus()) : ''
+  ].filter(Boolean);
+  const h = '<span class="sl">' + items.join('</span><span class="sl">') + '</span><span class="sr">搞錢 ' + APP_VER + '　' + fHM(now) + '</span>';
+  if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
 }
 function tickUI() {
   hdrEq();

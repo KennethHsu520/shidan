@@ -20,9 +20,10 @@
 <body>
 <div id="app">
   <header class="top">
-    <div class="brand">搞錢</div>
+    <div class="brand"><span class="mk" aria-hidden="true">搞</span><span class="wm">搞錢<small>模擬交易</small></span></div>
     <button class="eqbox" id="eqBox" type="button" data-act="book" aria-label="總資產，點開看持倉"><small>總資產 USDT</small><b id="eqVal">—</b><small id="eqSub"></small></button>
     <div class="top-right">
+      <span class="hdtick" id="hdTick"></span>
       <span class="feed" id="feed" data-m="connecting"><i></i><span id="feedTxt">連線中</span></span>
       <button class="pill" id="rankPill" type="button">段位 1 新手</button>
     </div>
@@ -35,6 +36,7 @@
     <a href="#learn" data-v="learn">學習</a>
     <a href="#stats" data-v="stats">成績</a>
   </nav>
+  <footer class="sbar" id="sbar" aria-label="系統狀態"></footer>
   <div class="layer" id="page" hidden>
     <div class="page-top"><span class="sub" id="pageTitle">搞錢</span><button type="button" data-act="pclose">關閉</button></div>
     <div class="bar"><i id="pageBar" style="width:0%"></i></div>
@@ -70,6 +72,7 @@
 <script src="js/team/replay.js"></script>
 <script src="js/team/runtime.js"></script>
 <script src="js/team/delegation.js"></script>
+<script src="js/team/office.js"></script>
 <script src="js/team/panels.js"></script>
 <script src="js/team/analysis.js"></script>
 <script src="js/team/view.js"></script>

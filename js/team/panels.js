@@ -76,7 +76,7 @@ function journalRows(J) {
   }).join('');
 }
 function ruleRows(list) {
-  return list.map((r) => '<div class="row"><div class="row-main"><span>' + esc(L.label(r)) + '</span><span class="sub">' + Math.round(r.n) + ' 份樣本' + (r.live ? '（實戰 ' + r.live + ' 筆）' : '') + '　<b class="' + cls(r.avg) + '">' + L.fmtR(r.avg) + '</b></span></div></div>').join('');
+  return list.map((r) => '<div class="row"><div class="row-main"><span>' + esc(L.label(r)) + '</span><span class="sub">' + Math.round(r.n) + ' 份樣本' + (r.live ? '（實戰 ' + r.live + ' 筆）' : '') + (r.t != null && isFinite(r.t) ? '　t ' + Math.abs(r.t).toFixed(1) : '') + '　<b class="' + cls(r.avg) + '">' + L.fmtR(r.avg) + '</b></span></div></div>').join('');
 }
 
 function briefHTML() {
