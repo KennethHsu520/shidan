@@ -65,6 +65,18 @@ FAKE_WS = r"""
 """ % json.dumps(BASE)
 
 GIST = {'files': {}, 'patches': []}
+KRONOS = {'mode': 'ok', 'hits': 0}
+def kronos_json():
+    now = int(time.time() * 1000); t0 = now // 3600000 * 3600000 - 3600000
+    coins = {}
+    for s, up in (('BTC', 0.72), ('ETH', 0.3)):
+        c0 = price(s, t0 + 3600000)
+        med = [c0 * (1 + (0.002 if up > 0.5 else -0.002) * (i + 1) / 4) for i in range(24)]
+        coins[s + 'USDT'] = {'med': med, 'lo': [m * 0.99 for m in med], 'hi': [m * 1.01 for m in med], 'up4': up, 'up24': up, 'r4': med[3] / c0 - 1, 'r24': med[-1] / c0 - 1, 'c0': c0, 't0': t0}
+    coins['BAD<x>USDT'] = coins['BTCUSDT']
+    coins['SOLUSDT'] = dict(coins['BTCUSDT'], med=[1, 2])
+    st = {'n': 500, 'hit': 0.51, 'up': 0.5, 'mo': 0.5, 'base': 0.5, 'brier': 0.25, 'cn': 120, 'chit': 0.53, 'cmo': 0.5, 'cret': 0.0004, 'mret': -0.001, 'z': 0.6, 'verdict': 'weak'}
+    return {'v': 1, 'model': 'Kronos-small', 'made': now - 600000, 'int': '1h', 'pred': 24, 'samples': 20, 'ctx': 512, 'coins': coins, 'live': {'h4': {'n': 0}, 'h24': {'n': 0}, 'since': now}, 'bt': {'made': now, 'model': 'Kronos-small', 'coins': ['BTCUSDT', 'ETHUSDT'], 'days': 180, 'n': 500, 'h4': st, 'h24': dict(st, verdict='no')}}
 GATE = {}
 def gist_json():
     return {'id': 'g1', 'files': {k: {'content': v, 'truncated': False} for k, v in GIST['files'].items()}}
@@ -106,6 +118,11 @@ def handle(route):
         else:
             return route.fulfill(status=404, body='{}')
         return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(rows))
+    if u.hostname == 'raw.githubusercontent.com' and u.path.endswith('/kronos-data/kronos.json'):
+        KRONOS['hits'] += 1
+        if KRONOS['mode'] == 'bad': return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body='{"v":2}')
+        if KRONOS['mode'] == 'down': return route.fulfill(status=404, body='')
+        return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(kronos_json()))
     if u.hostname == 'api.github.com':
         if req.method == 'GET' and u.path == '/gists/g1':
             return route.fulfill(status=200, content_type='application/json', body=json.dumps(gist_json()), headers={'ETag': '"e%d"' % len(GIST['patches'])})

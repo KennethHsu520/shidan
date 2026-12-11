@@ -22,8 +22,10 @@ const TeamLearn = (() => {
     big: { with: '15 分鐘大單跟這個方向同邊', against: '15 分鐘大單跟這個方向反向', none: '15 分鐘沒有明顯大單', na: '沒有大單資料' },
     room: { tight: '前方 1R 內就有擋路的高低點（空間小）', mid: '離前方高低點 1～2.5R', open: '前方 2.5R 內沒有擋路的高低點', na: '沒有空間資料' },
     mom: { with: '這個幣 60 小時穩定往這個方向走（滾動夏普高）', against: '這個幣 60 小時穩定往反方向走', flat: '這個幣 60 小時沒有穩定方向', na: '沒有 60 小時走勢資料' },
-    fcrowd: { panic: '恐慌中反向做擁擠的一方（費率極端、波動放大）', contra: '反向做擁擠的一方（費率極端、波動普通）', with: '跟著擁擠的一方做（費率極端）', normal: '資金費率不極端', na: '沒有資金費率歷史' }
+    fcrowd: { panic: '恐慌中反向做擁擠的一方（費率極端、波動放大）', contra: '反向做擁擠的一方（費率極端、波動普通）', with: '跟著擁擠的一方做（費率極端）', normal: '資金費率不極端', na: '沒有資金費率歷史' },
+    kron: { with: 'Kronos 預測 4 小時往這個方向（機率 60% 以上）', against: 'Kronos 預測 4 小時往反方向', flat: 'Kronos 預測方向不明', na: '沒有 Kronos 預測' }
   };
+  const SHADOW_MIN = { kron: 30 };
   const MOM_N = 60;
   function momT(closes) {
     if (!closes || closes.length < 31) return null;
@@ -215,7 +217,8 @@ const TeamLearn = (() => {
       big: x.big == null ? 'na' : x.big === 'none' ? 'none' : (x.big === 'buy') === (side === 'long') ? 'with' : 'against',
       room: (() => { const rr = p ? T.roomR(k, i, side, p.dist) : null; return rr == null ? 'na' : rr < 1 ? 'tight' : rr < 2.5 ? 'mid' : 'open'; })(),
       mom: (() => { const m = momAt(k, i); const v = m != null ? m : x.mom; if (v == null || !isFinite(v)) return 'na'; return Math.abs(v) < 1.5 ? 'flat' : (v > 0) === (side === 'long') ? 'with' : 'against'; })(),
-      fcrowd: crowdState(x.fz, side, volHot(ind, i))
+      fcrowd: crowdState(x.fz, side, volHot(ind, i)),
+      kron: x.kron == null || !isFinite(x.kron) ? 'na' : x.kron >= 0.6 ? (side === 'long' ? 'with' : 'against') : x.kron <= 0.4 ? (side === 'long' ? 'against' : 'with') : 'flat'
     };
   }
 
@@ -267,6 +270,7 @@ const TeamLearn = (() => {
       if (f[fk] == null || f[fk] === 'na') continue;
       const ck = key + '|' + fk + ':' + f[fk];
       const c = kb.cell[ck] || { n: 0, s: 0, live: 0, liveS: 0 };
+      if (SHADOW_MIN[fk] && c.n < SHADOW_MIN[fk]) continue;
       const v = (c.s + PRIOR * base) / (c.n + PRIOR);
       parts.push({ fk, val: f[fk], n: c.n, live: c.live, avg: c.n ? c.s / c.n : null, est: v });
       sum += v;
@@ -283,6 +287,7 @@ const TeamLearn = (() => {
       const avg = c.s / c.n;
       const [key, fv] = ck.split('|');
       const [fk, val] = fv.split(':');
+      if (SHADOW_MIN[fk] && c.n < SHADOW_MIN[fk]) continue;
       if (avg < -0.1) out.push({ kind: 'avoid', key, fk, val, n: c.n, live: c.live, avg });
       else if (avg > 0.25) out.push({ kind: 'prefer', key, fk, val, n: c.n, live: c.live, avg });
     }
@@ -380,6 +385,6 @@ const TeamLearn = (() => {
     }
     return { n, hit, rate: n ? hit / n : null };
   }
-  return { momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
+  return { SHADOW_MIN, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
 })();
 if (typeof module !== 'undefined') module.exports.Learn = TeamLearn;

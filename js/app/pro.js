@@ -186,7 +186,7 @@ function addAlert(px) {
 function openInd() {
   const st = state.settings;
   const tg = (k, name, desc) => '<div class="row"><button class="toggle" role="switch" aria-checked="' + !!st[k] + '" data-act="indT" data-id="' + k + '"><span>' + name + '<span class="sub" style="display:block">' + desc + '</span></span><i class="sw"></i></button></div>';
-  const html = '<h2>指標</h2><div class="list">' + tg('ma', 'MA20', '最近 20 根的平均價，看短期方向') + tg('ema', 'EMA50', '比較重視最近價格的 50 根均線，看中期方向') + tg('boll', '布林通道', '20 根均線上下 2 個標準差，價格碰到邊緣代表走得比較極端') + tg('fib', '黃金比例 0.618', '用畫面上這段走勢的最高點和最低點畫回檔位置') + '</div>' +
+  const html = '<h2>指標</h2><div class="list">' + tg('ma', 'MA20', '最近 20 根的平均價，看短期方向') + tg('ema', 'EMA50', '比較重視最近價格的 50 根均線，看中期方向') + tg('boll', '布林通道', '20 根均線上下 2 個標準差，價格碰到邊緣代表走得比較極端') + tg('fib', '黃金比例 0.618', '用畫面上這段走勢的最高點和最低點畫回檔位置') + tg('kron', 'Kronos 預測', '開源 AI 模型預測未來 24 小時的中位數和 80% 區間，只在真實行情的 1 小時 K 線顯示，只當參考') + '</div>' +
     '<div class="field"><label><span>下方副圖</span><span>成交量一直都在</span></label><div class="seg wide">' + [['none', '不顯示'], ['rsi', 'RSI'], ['macd', 'MACD']].map((x) => '<button data-act="indSub" data-id="' + x[0] + '" class="' + (st.sub === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div><div class="sub" style="margin-top:8px">RSI：70 以上偏熱、30 以下偏冷。MACD：柱子由負轉正代表動能轉強。</div></div>' +
     '<div class="cta"><button class="btn solid" data-act="x">完成</button></div>';
   if (S.sheetKind === 'ind') patch($('#sheetBody'), html); else openSheet('ind', html);
@@ -276,7 +276,7 @@ function proAct(act, id, el) {
     case 'alertDel': { const n = parseFloat(id); state.alerts = state.alerts.filter((a) => a.id !== n); save(); openAlerts(); patchT24(); return true; }
     case 'fav': { const s = String(id || state.settings.sym); if (!E.SYM.test(s)) return true; state.favs = isFav(s) ? state.favs.filter((x) => x !== s) : state.favs.concat([s]).slice(-60); save(); toast(isFav(s) ? s + ' 加入自選' : s + ' 移出自選'); const b = $('.favb'); if (b) b.classList.toggle('on', isFav(state.settings.sym)); COIN_CACHE.key = ''; if (S.sheetKind === 'coins') renderCoins(true); renderSide(); return true; }
     case 'ind': return openInd(), true;
-    case 'indT': if (['ma', 'ema', 'boll', 'fib'].includes(id)) { state.settings[id] = !state.settings[id]; save(); openInd(); markChart(); render(); } return true;
+    case 'indT': if (['ma', 'ema', 'boll', 'fib', 'kron'].includes(id)) { state.settings[id] = !state.settings[id]; save(); if (id === 'kron' && state.settings.kron && state.settings.interval !== '1h') toast('Kronos 預測只在 1 小時 K 線顯示'); openInd(); markChart(); render(); } return true;
     case 'indSub': if (['none', 'rsi', 'macd'].includes(id)) { state.settings.sub = id; save(); openInd(); markChart(); } return true;
   }
   return false;

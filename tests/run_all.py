@@ -255,8 +255,52 @@ def live_tests(port):
     check('即時：團隊照常掃描', r['scans'] and not r['err'], r)
     g = pg.evaluate('''async () => { WH.lOk = false; GLQ.t = 0; GLQ.last = 0; GLQ.seen = new Set(); WH.liq = []; const n = await liqPoll(); const l = liqSum(60); return { src: MD.src, fund: (MD.fund.BTC || []).length, oi: (MD.oi.BTC || []).length, top: (MD.top.BTC || []).length, okOi: MD.ok.oi, now: MD.fundNow.ETH, n, lsrc: WH.lSrc, long: l.long, short: l.short, btcLiq: l.by.BTC ? l.by.BTC.long : 0, again: await (async () => { GLQ.t = 0; return liqPoll(); })(), ext: extAt('BTC', Date.now() - 600000), name: srcName(), dc: dataCheck ? JSON.stringify(dataCheck()).includes('Gate.io') : null }; }''')
     check('即時：幣安期貨被擋時改用 Gate.io（資金費率、未平倉、大戶多空比、爆倉）', g['src'] == 'gate' and g['fund'] >= 80 and g['oi'] >= 400 and g['top'] >= 400 and g['okOi'] and g['n'] == 2 and g['lsrc'] == 'gate' and abs(g['btcLiq'] - 20000 * 0.0001 * 68000) < 68000 * 0.2 and g['again'] == 0 and 'fund' in g['ext'] and 'oiChg' in g['ext'] and 'top' in g['ext'] and 'fz' in g['ext'] and g['name'] == 'Gate.io 期貨' and g['dc'], g)
+    kronos_checks(pg)
     check('即時：沒有錯誤', not errs, errs[:3])
     stop()
+
+def kronos_checks(pg):
+    H.KRONOS['mode'] = 'ok'
+    k = pg.evaluate('''async () => {
+      await krLoad(true);
+      const out = { coins: Object.keys(KR.d ? KR.d.coins : {}).sort(), err: KR.err, verdict: KR.d && KR.d.bt.h4.verdict };
+      out.at = kronAt('BTC', Date.now(), true);
+      out.atSim = kronAt('BTC', Date.now(), false);
+      out.old = kronAt('BTC', Date.now() + 4 * 3600000, true);
+      out.ext = extAt('BTC', Date.now(), true).kron;
+      const kk = Array.from({ length: 300 }, (_, j) => { const c = 100 + 3 * Math.sin(j / 9); return { t: Date.now() - (300 - j) * 300000, o: c, h: c * 1.002, l: c * 0.998, c, v: 1000 }; }); const ind = Team.prepare(kk); const i = kk.length - 2;
+      const ft = (v, side) => L.features(ind, kk, i, side, 'flat', 1, v == null ? {} : { kron: v }, null).kron;
+      out.feat = [ft(0.7, 'long'), ft(0.7, 'short'), ft(0.3, 'long'), ft(0.3, 'short'), ft(0.5, 'long'), ft(null, 'long')];
+      const f = { align: 'with', kron: 'with' };
+      const kb = { key: { 'pullback:long': { n: 100, s: 10 } }, cell: { 'pullback:long|align:with': { n: 100, s: 10, live: 0, liveS: 0 }, 'pullback:long|kron:with': { n: 29, s: 29 * 2, live: 0, liveS: 0 } } };
+      const e1 = L.estimate(kb, 'pullback:long', f);
+      const r1 = L.rules(kb).filter((r) => r.fk === 'kron').length;
+      kb.cell['pullback:long|kron:with'] = { n: 30, s: 60, live: 0, liveS: 0 };
+      const e2 = L.estimate(kb, 'pullback:long', f);
+      const r2 = L.rules(kb).filter((r) => r.fk === 'kron').length;
+      out.gate = { p1: e1.parts.map((p) => p.fk), r1, p2: e2.parts.map((p) => p.fk), r2, up: e2.est > e1.est };
+      go('trade'); switchSym('BTC'); onAct('iv', '1h', document.createElement('button'));
+      return out;
+    }''')
+    check('Kronos：讀到預測、擋掉格式錯的幣', k['coins'] == ['BTC', 'ETH'] and not k['err'] and k['verdict'] == 'weak', k)
+    check('Kronos：只在真實行情、預測還新鮮時給團隊用', k['at'] == 0.72 and k['atSim'] is None and k['old'] is None and k['ext'] == 0.72, k)
+    check('Kronos：學習條件方向正確（買漲／買跌、不明、沒資料）', k['feat'] == ['with', 'against', 'against', 'with', 'flat', 'na'], k['feat'])
+    g = k['gate']
+    check('Kronos：未滿 30 份樣本只記錄不影響判斷，滿了才算進預估與守則', g['p1'] == ['align'] and g['r1'] == 0 and g['p2'] == ['align', 'kron'] and g['r2'] == 1 and g['up'], g)
+    pg.wait_for_function('() => S.candles.length > 30 && state.settings.interval === "1h"', timeout=30000)
+    pg.wait_for_timeout(800)
+    c = pg.evaluate('() => { const kf = krChart("BTC", S.candles); drawChart(); return { kf: !!kf, extra: kf && kf.extra, n: S.candles.length }; }')
+    pg.screenshot(path=H.OUT + 'kronos-chart.png')
+    check('Kronos：1 小時 K 線畫出未來 24 小時預測', c['kf'] and c['extra'] >= 23, c)
+    p = pg.evaluate('''() => { go('team'); S.teamMore = true; refreshTeam(); const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /Kronos/.test(h.textContent)); return { has: !!el, txt: el ? el.parentElement.textContent.slice(0, 400) : '' }; }''')
+    pg.wait_for_timeout(300)
+    pg.screenshot(path=H.OUT + 'kronos-team.png', full_page=False)
+    check('Kronos：團隊頁顯示回測結果、團隊怎麼用、目前預測', p['has'] and '歷史回測' in p['txt'] and '影子條件' in p['txt'] and 'BTC' in p['txt'], p)
+    H.KRONOS['mode'] = 'bad'
+    b = pg.evaluate('async () => { const d0 = KR.d; await krLoad(true); const r = { err: KR.err, kept: KR.d === d0 }; return r; }')
+    H.KRONOS['mode'] = 'ok'
+    check('Kronos：資料格式錯誤時不採用、保留上一份', b['err'] and b['kept'], b)
+    pg.evaluate("() => { go('trade'); }")
 
 def runner_tests(portA, portB):
     H.GIST['files'].clear(); H.GIST['patches'].clear()

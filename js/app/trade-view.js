@@ -138,7 +138,7 @@ function renderSide() {
 function viewTrade() {
   const sym = state.settings.sym;
   const st = state.settings;
-  const nInd = ['ma', 'ema', 'boll', 'fib'].filter((k) => st[k]).length + (st.sub !== 'none' ? 1 : 0);
+  const nInd = ['ma', 'ema', 'boll', 'fib'].filter((k) => st[k]).length + (st.sub !== 'none' ? 1 : 0) + (st.kron && st.interval === '1h' ? 1 : 0);
   return '<div class="tv">' +
     '<div class="th"><div class="thc"><div class="thl"><button class="symbtn" data-act="coins"><b>' + esc(sym) + '</b><span>USDT</span><i class="caret"></i></button><button class="ib favb' + (isFav(sym) ? ' on' : '') + '" data-act="fav" aria-label="自選">' + ICON.star + '</button><span id="bellBox">' + bellHTML() + '</span></div><div class="t24" id="t24">' + t24HTML() + '</div></div><div class="thp"><b id="px">' + fP(S.prices[sym]) + '</b><span id="chg"></span></div></div>' +
     '<div class="tools"><div class="seg ivs">' + Object.keys(IVS).map((k) => '<button data-act="iv" data-id="' + k + '" class="' + (k === st.interval ? 'on' : '') + '">' + IVS[k][0] + '</button>').join('') + '</div>' +

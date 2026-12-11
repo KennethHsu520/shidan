@@ -47,11 +47,13 @@ function drawChart() {
     }
   }
   for (const key of ['ema', 'bu', 'bl']) if (IND[key]) for (let i = start; i < end; i++) { const v = IND[key][i]; if (v != null) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+  const KF = state.settings.kron && state.settings.interval === '1h' && S.mode === 'live' && S.off === 0 && typeof krChart === 'function' ? krChart(state.settings.sym, all) : null;
+  if (KF) for (let j = 0; j < KF.c.med.length; j++) { lo = Math.min(lo, KF.c.lo[j]); hi = Math.max(hi, KF.c.hi[j]); }
   const pad = (hi - lo) * 0.1 || hi * 0.001;
   lo -= pad; hi += pad;
   const y = (p) => padT + ((hi - p) / (hi - lo)) * ph;
   const yToP = (yy) => hi - ((yy - padT) / ph) * (hi - lo);
-  const step = pw / (S.vis + 4);
+  const step = pw / (S.vis + 4 + (KF ? KF.extra : 0));
   const x0 = (S.vis - N) * step;
   const bw = Math.max(1, Math.min(14, step * 0.64));
   const span = IVS[state.settings.interval][1] * 60000;
@@ -86,6 +88,20 @@ function drawChart() {
     let st = false;
     ma.forEach((v, i) => { if (v == null) return; const cx = x0 + i * step + step / 2; if (!st) { g.moveTo(cx, y(v)); st = true; } else g.lineTo(cx, y(v)); });
     g.stroke(); g.lineWidth = 1;
+  }
+  if (KF) {
+    const fx = (j) => x0 + (KF.i0 - start + j) * step + step / 2;
+    const n = KF.c.med.length;
+    g.fillStyle = accent; g.globalAlpha = 0.08; g.beginPath(); g.moveTo(fx(0), y(KF.c.c0));
+    for (let j = 0; j < n; j++) g.lineTo(fx(j + 1), y(KF.c.hi[j]));
+    for (let j = n - 1; j >= 0; j--) g.lineTo(fx(j + 1), y(KF.c.lo[j]));
+    g.closePath(); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = accent; g.lineWidth = 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(fx(0), y(KF.c.c0));
+    for (let j = 0; j < n; j++) g.lineTo(fx(j + 1), y(KF.c.med[j]));
+    g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+    const sx = Math.round(fx(0)) + 0.5;
+    g.strokeStyle = line; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(sx, padT); g.lineTo(sx, padT + ph); g.stroke(); g.setLineDash([]);
+    if (!(S.cross || S.hover)) { g.fillStyle = muted; g.textAlign = 'right'; g.fillText('Kronos 預測・4 小時上漲機率 ' + Math.round(KF.c.up4 * 100) + '%', pw - 4, padT - 2); g.textAlign = 'left'; }
   }
   const pline = (arr, color, width, dash) => {
     if (!arr) return;

@@ -89,6 +89,7 @@ function extAt(sym, t, live) {
   const h = MD.h1[sym];
   if (live && h && Math.abs(t - h.t) < 2 * 3600000) { out.htf = h.dir; if (h.mom != null) out.mom = h.mom; }
   if (live) { const ss = sectState(sym); if (ss) out.sect = ss; }
+  if (live && typeof kronAt === 'function') { const kr = kronAt(sym, t, live); if (kr != null) out.kron = kr; }
   return out;
 }
 function h1Dir(h) {

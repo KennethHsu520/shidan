@@ -49,7 +49,7 @@ const Engine = (() => {
       refills: 0,
       lastSeen: now,
       lastPrices: {},
-      settings: { twColors: false, ma: false, sym: 'BTC', interval: '1m', amtPct: 0.1, lev: 1, gestured: false, teamPct: 0.25, judge: 'me', statsView: 'all', ordType: 'market', slMode: 'auto', tpMode: 'r2', ema: false, boll: false, sub: 'none', ptab: 'pos' },
+      settings: { twColors: false, ma: false, sym: 'BTC', interval: '1m', amtPct: 0.1, lev: 1, gestured: false, teamPct: 0.25, judge: 'me', statsView: 'all', ordType: 'market', slMode: 'auto', tpMode: 'r2', ema: false, boll: false, kron: true, sub: 'none', ptab: 'pos' },
       favs: [],
       alerts: [],
       coinCache: null
@@ -786,6 +786,7 @@ const Engine = (() => {
       tpMode: ['r15', 'r2', 'r3', 'off'].includes(st.tpMode) ? st.tpMode : 'r2',
       ema: !!st.ema,
       boll: !!st.boll,
+      kron: st.kron !== false,
       sub: ['none', 'rsi', 'macd'].includes(st.sub) ? st.sub : 'none',
       ptab: ['pos', 'ord', 'book', 'tape', 'hist', ''].includes(st.ptab) ? st.ptab : 'pos'
     };
