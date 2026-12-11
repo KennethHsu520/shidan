@@ -35,6 +35,7 @@
   - `replay.js` 離線補跑
   - `runtime.js` 掃描、下單、管單
   - `delegation.js` 請團隊判斷、委託
+  - `kronos.js` 讀取 Kronos 預測（交易頁預測線、團隊影子學習條件、團隊頁說明）
   - `panels.js`、`analysis.js`、`view.js` 團隊頁
 - `js/app/home.js`：首頁「今天該不該交易」（放在團隊檔案後面載入）
 - `js/main.js`：啟動
@@ -50,3 +51,7 @@
 ## 測試
 
 `python3 tests/run_all.py`：引擎、手機與電腦版全部按鈕、下單、團隊、模擬即時行情、雲端同步，全部通過才上線。
+
+## Kronos 預測（雲端）
+
+`.github/workflows/kronos.yml` 每小時在 GitHub Actions 用 CPU 跑開源模型 Kronos-small（`tools/kronos/`），預測成交額前 20 大幣未來 24 根 1 小時 K，結果推到 `kronos-data` 分支的 `kronos.json`，網站從 raw.githubusercontent.com 讀。每天 05:35（UTC）加跑一批歷史回測，累積在 `bt-raw.json`。

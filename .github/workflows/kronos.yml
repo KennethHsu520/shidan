@@ -10,9 +10,6 @@ on:
         description: '同時跑歷史回測'
         type: boolean
         default: false
-  push:
-    branches: [claude/project-thread-hv8p6t]
-    paths: ['tools/kronos/**', '.github/workflows/kronos.yml']
 
 permissions:
   contents: write
@@ -57,7 +54,7 @@ jobs:
           fi
           ls -la out
       - name: 歷史回測
-        if: github.event_name == 'push' || inputs.backtest || github.event.schedule == '35 5 * * *'
+        if: inputs.backtest || github.event.schedule == '35 5 * * *'
         run: python tools/kronos/backtest.py out
         env:
           BT_MIN: '35'
