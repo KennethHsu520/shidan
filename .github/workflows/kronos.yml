@@ -1,0 +1,76 @@
+name: Kronos 預測
+
+on:
+  schedule:
+    - cron: '4 * * * *'
+    - cron: '35 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      backtest:
+        description: '同時跑歷史回測'
+        type: boolean
+        default: false
+  push:
+    branches: [claude/project-thread-hv8p6t]
+    paths: ['tools/kronos/**', '.github/workflows/kronos.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kronos
+  cancel-in-progress: false
+
+env:
+  KRONOS_COMMIT: 67b630e67f6a18c9e9be918d9b4337c960db1e9a
+  KRONOS_DIR: /tmp/Kronos
+  KRONOS_MODEL: small
+  HF_HUB_DISABLE_TELEMETRY: '1'
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/huggingface
+          key: kronos-${{ env.KRONOS_COMMIT }}-${{ env.KRONOS_MODEL }}-v1
+      - name: 安裝 Kronos（只用 CPU）
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+          pip install numpy==1.26.4 pandas==2.2.2 einops==0.8.1 huggingface_hub==0.33.1 safetensors==0.6.2 tqdm==4.67.1
+          git init -q "$KRONOS_DIR"
+          git -C "$KRONOS_DIR" fetch -q --depth 1 https://github.com/shiyu-coder/Kronos "$KRONOS_COMMIT"
+          git -C "$KRONOS_DIR" checkout -q FETCH_HEAD
+      - name: 取回上次的預測紀錄
+        run: |
+          mkdir -p out
+          if git fetch -q origin kronos-data; then
+            git --work-tree=out checkout FETCH_HEAD -- . && git reset -q
+          fi
+          ls -la out
+      - name: 歷史回測
+        if: github.event_name == 'push' || inputs.backtest || github.event.schedule == '35 5 * * 1'
+        run: python tools/kronos/backtest.py out
+        env:
+          BT_MIN: '25'
+      - name: 預測未來 24 小時
+        run: python tools/kronos/forecast.py out
+      - name: 上傳預測資料
+        run: |
+          cd out
+          rm -f *.tmp
+          git init -q
+          git checkout -q -b kronos-data
+          git add -A
+          git -c user.name='gaoqian-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Kronos 預測 $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" kronos-data
+        env:
+          GH_TOKEN: ${{ github.token }}
