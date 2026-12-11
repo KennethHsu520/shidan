@@ -1,4 +1,5 @@
 import json
+import re
 import os
 import sys
 import time
@@ -19,7 +20,9 @@ MODELS = {
     'small': ('NeoQuasar/Kronos-small', 'NeoQuasar/Kronos-Tokenizer-base', 512),
     'base': ('NeoQuasar/Kronos-base', 'NeoQuasar/Kronos-Tokenizer-base', 512),
 }
-STABLE = {'USDC', 'FDUSD', 'TUSD', 'USDP', 'DAI', 'BUSD', 'EUR', 'AEUR', 'USDE', 'XUSD', 'USD1', 'BFUSD', 'RLUSD', 'PAXG', 'WBTC', 'WBETH', 'BNSOL', 'EURI', 'USDS'}
+STABLE = {'USDC', 'FDUSD', 'TUSD', 'USDP', 'DAI', 'BUSD', 'EUR', 'AEUR', 'USDE', 'XUSD', 'USD1', 'BFUSD', 'RLUSD', 'PAXG', 'XAUT', 'XAUM', 'PYUSD', 'U', 'WBTC', 'WBETH', 'BNSOL', 'EURI', 'USDS'}
+STOCKS = {'NVDAB', 'SOXLB', 'TSLAB', 'AAPLB', 'MSTRB', 'COINB', 'GOOGLB', 'GOOGB', 'AMZNB', 'METAB', 'SPYB', 'QQQB', 'HOODB', 'CRCLB', 'MSFTB', 'AMDB', 'PLTRB', 'NFLXB', 'INTCB', 'ORCLB', 'UBERB', 'SHOPB', 'PYPLB', 'BABAB', 'GMEB', 'AMCB', 'DISB', 'JPMB', 'WMTB', 'COSTB', 'AVGOB', 'TSMB', 'ARMB', 'SMCIB', 'MUB', 'TQQQB', 'SQQQB', 'IWMB', 'GLDB', 'SLVB', 'USOB', 'IBITB', 'CONLB', 'NVDLB', 'TSLLB', 'MSTUB'}
+CRYPTO_B = {'BNB', 'ARB', 'TRB', 'BB', 'AB', 'SB', 'XAB', 'MDB', 'TNB', 'KNCB'}
 HOUR = 3600000
 
 
@@ -43,7 +46,12 @@ def top_symbols(n):
         if not s.endswith('USDT'):
             continue
         base = s[:-4]
-        if base in STABLE or base.endswith(('UP', 'DOWN', 'BULL', 'BEAR')):
+        if base in STABLE or base in STOCKS or base.endswith(('UP', 'DOWN', 'BULL', 'BEAR')):
+            continue
+        if re.fullmatch(r'[A-Z]{2,6}B', base) and base not in CRYPTO_B:
+            continue
+        last, hi, lo = float(r.get('lastPrice') or 0), float(r.get('highPrice') or 0), float(r.get('lowPrice') or 0)
+        if not last > 0 or (0.97 < last < 1.03 and (hi - lo) / last < 0.01):
             continue
         out.append((float(r.get('quoteVolume') or 0), s))
     out.sort(reverse=True)
