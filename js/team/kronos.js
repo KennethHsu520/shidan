@@ -107,7 +107,7 @@ function krHTML() {
     '<div class="row"><div class="row-main"><span>團隊怎麼用<span class="sub" style="display:block">' + (used ? '已累積足夠樣本，Kronos 的方向已經算進團隊的預估，跟其他條件一樣依實際成績加減分。' : '影子條件：每次判斷都記下 Kronos 怎麼看，但還不影響下單。同一種情況累積 ' + KR_MIN + ' 份樣本後，才依實際成績算進預估。') + '目前樣本：同方向 ' + Math.round(cells.with) + '、反方向 ' + Math.round(cells.against) + '、不明 ' + Math.round(cells.flat) + '。</span></span></div></div>' +
     '</div>' +
     (list.length ? '<h4 class="rh">目前預測　未來 24 小時中位數</h4><div class="list">' + list.map(row).join('') + '</div>' : '<div class="empty" style="margin-top:10px">目前沒有新的預測（每小時整點後更新）。</div>') +
-    '<p class="say">' + esc(d.model) + '：專門讀 K 線的開源模型（AAAI 2026），每小時在 GitHub 雲端用 1 小時 K 線預測未來 24 小時，每個幣模擬 ' + (d.samples || 20) + ' 條走勢，「上漲機率」就是有幾條收在現價之上。最後更新 ' + fT(d.made) + '。獨立研究發現這類模型對加密貨幣常常跟亂猜差不多，所以這裡只當參考，不能單獨拿來下單。交易頁選 1 小時 K 線可以看到預測線。</p></section>';
+    '<p class="say">' + esc(d.model) + '：專門讀 K 線的開源模型（AAAI 2026），每小時在 GitHub 雲端用 1 小時 K 線預測未來 24 小時，每個幣模擬 ' + (d.samples || 20) + ' 條走勢，「上漲機率」就是有幾條收在現價之上；「有把握」指機率 65% 以上或 35% 以下。最後更新 ' + fT(d.made) + '。獨立研究發現這類模型對加密貨幣常常跟亂猜差不多，所以這裡只當參考，不能單獨拿來下單。交易頁選 1 小時 K 線可以看到預測線。</p></section>';
 }
 setTimeout(krTick, 2500);
 setInterval(krTick, 60000);
