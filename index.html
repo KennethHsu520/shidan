@@ -25,16 +25,16 @@
     <div class="top-right">
       <span class="hdtick" id="hdTick"></span>
       <span class="feed" id="feed" data-m="connecting"><i></i><span id="feedTxt">連線中</span></span>
-      <button class="pill" id="rankPill" type="button">段位 1 新手</button>
+      <button class="ib nbtn" id="noteBtn" type="button" data-act="notes" aria-label="通知"></button>
     </div>
   </header>
   <main id="view"></main>
   <nav class="tabs" aria-label="主選單">
-    <a href="#home" data-v="home">首頁</a>
+    <a href="#home" data-v="home">總覽</a>
     <a href="#trade" data-v="trade">交易</a>
     <a href="#team" data-v="team">團隊</a>
-    <a href="#learn" data-v="learn">學習</a>
-    <a href="#stats" data-v="stats">成績</a>
+    <a href="#research" data-v="research">研究</a>
+    <a href="#account" data-v="account">帳戶</a>
   </nav>
   <footer class="sbar" id="sbar" aria-label="系統狀態"></footer>
   <div class="layer" id="page" hidden>
@@ -78,6 +78,7 @@
 <script src="js/team/analysis.js"></script>
 <script src="js/team/kronos.js"></script>
 <script src="js/team/view.js"></script>
+<script src="js/app/layout.js"></script>
 <script src="js/app/home.js"></script>
 <script src="js/main.js"></script>
 </body>

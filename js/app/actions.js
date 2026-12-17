@@ -1,4 +1,5 @@
 function onAct(act, idRaw, el) {
+  if (layoutAct(act, idRaw)) return;
   if (homeAct(act)) return;
   if (teamAct(act, idRaw)) return;
   if (proAct(act, idRaw, el)) return;

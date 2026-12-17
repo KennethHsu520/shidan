@@ -437,6 +437,7 @@ function fLeft(ms) { const m = Math.max(0, Math.round(ms / 60000)); return m >= 
 function refreshTeam(force) {
   if (CLK != null) return;
   if (S.view === 'team' && !S.lesson) patch($('#view'), viewTeam());
+  if (S.view === 'research' && !S.lesson && (force || Date.now() - (S.resT || 0) >= 3000)) { S.resT = Date.now(); patch($('#view'), viewResearch()); }
   if (S.view === 'home' && !S.lesson && (force || Date.now() - (S.homeT || 0) >= 1000)) { S.homeT = Date.now(); patch($('#view'), viewHome()); }
 }
 function teamPulse() {

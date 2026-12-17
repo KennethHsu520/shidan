@@ -155,6 +155,7 @@ function checkAlerts(sym, price) {
   state.alerts = state.alerts.filter((a) => !hit.includes(a));
   for (const a of hit) {
     toast('價格提醒：' + a.sym + (a.dir === 'up' ? ' 漲到 ' : ' 跌到 ') + fP(a.px));
+    if (typeof feed === 'function') feed('價格提醒', a.sym + (a.dir === 'up' ? ' 漲到 ' : ' 跌到 ') + fP(a.px));
     try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) { S.vib = false; }
   }
   save();
