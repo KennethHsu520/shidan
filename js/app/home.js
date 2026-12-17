@@ -74,7 +74,8 @@ function viewHome() {
     '<div class="cta">' + (on ? '<button class="btn" data-act="hpause">暫停團隊</button><button class="btn solid" data-act="go" data-id="team">看團隊在做什麼</button>' : '<button class="btn solid" data-act="hgive">交給團隊</button>') + '</div>' +
     '<p class="say">' + (on ? '團隊正在用總資產的 ' + Math.round(state.settings.teamPct * 100) + '%（' + fU(eq * state.settings.teamPct) + ' USDT）自己找單。網頁開著時在這台跑，關掉後由雲端團隊每小時接手。' : '按「交給團隊」後，團隊用總資產的 ' + Math.round((state.settings.teamPct > 0 ? state.settings.teamPct : 0.25) * 100) + '% 自己找單，每筆都附交易計畫，最多賠多少由停損決定。') + '</p></section>' +
     wkHTML +
-    '<section><h3>我的帳戶</h3><div class="list">' + row('總資產', fU(eq) + ' USDT') + row('今天自己的單', '<span class="' + cls(myToday) + '">' + fS(myToday) + ' USDT</span>') + '</div><div class="cta"><button class="btn" data-act="go" data-id="trade">專業模式<small>看 K 線、指標、自己下單</small></button></div></section>' +
+    '<section class="hnotes"><h3 class="hrow">通知<button class="lnk" data-act="notes">全部</button></h3>' + noteRows(notes().slice(0, 5)) + '</section>' +
+    '<section class="hacct"><h3>我的帳戶</h3><div class="list">' + row('總資產', fU(eq) + ' USDT') + row('今天自己的單', '<span class="' + cls(myToday) + '">' + fS(myToday) + ' USDT</span>') + '</div><div class="cta"><button class="btn" data-act="go" data-id="trade">專業模式<small>看 K 線、指標、自己下單</small></button></div></section>' +
     '</div>';
 }
 function homeAct(act) {

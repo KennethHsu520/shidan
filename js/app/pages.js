@@ -22,7 +22,7 @@ function viewLearn() {
   );
 }
 
-function viewStats() {
+function statsParts() {
   const sv = state.settings.statsView;
   const T = sv === 'me' ? E.mine(state) : sv === 'team' ? state.trades.filter((t) => t.owner === 'team' && t.src !== 'deleg') : state.trades;
   const st = E.statsFor(T);
@@ -41,9 +41,10 @@ function viewStats() {
     else luck = '最近 ' + recent.n + ' 筆是賺的，但只有 ' + w + '% 的把握不是運氣。要到 90% 才算穩定。';
   }
   const m = (label, val, c, term) => '<button class="metric" data-act="term" data-t="' + term + '"><label>' + label + '</label><b class="' + (c || '') + '">' + val + '</b></button>';
-  return (
-    '<section style="margin-top:14px"><h3 class="hrow">總資產<button class="lnk" data-act="funds">調整資金</button></h3><div class="big">' + fU(eq) + '<small>USDT</small></div><div class="sub">約 NT$ ' + Math.round(eq * TWD).toLocaleString('en-US') + '　已實現損益合計 <span class="' + cls(st.pnl) + '">' + fS(st.pnl) + '</span></div><canvas class="spark" id="spark"></canvas></section>' +
-    '<div class="seg wide sview" style="margin-top:22px">' + [['all', '全部'], ['me', '我'], ['team', '團隊']].map(([k, l]) => '<button data-act="sview" data-id="' + k + '" class="' + (sv === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
+  return {
+    assets: '<section style="margin-top:14px"><h3 class="hrow">資產變化<button class="lnk" data-act="funds">調整資金</button></h3><div class="big">' + fU(eq) + '<small>USDT</small></div><div class="sub">約 NT$ ' + Math.round(eq * TWD).toLocaleString('en-US') + '　已實現損益合計 <span class="' + cls(st.pnl) + '">' + fS(st.pnl) + '</span></div><canvas class="spark" id="spark"></canvas></section>' +
+    compareHTML(),
+    perf: '<div class="seg wide sview" style="margin-top:22px">' + [['all', '全部'], ['me', '我'], ['team', '團隊']].map(([k, l]) => '<button data-act="sview" data-id="' + k + '" class="' + (sv === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div>' +
     '<section style="margin-top:18px"><h3>' + who + '的成績</h3><div class="grid">' +
     m('交易筆數', st.n, '', '勝率') + m('勝率', st.n ? Math.round(st.winRate * 100) + '%' : '—', '', '勝率') +
     m('平均每筆賺', st.wins ? fPct(st.avgWin) : '—', 'up', '盈虧比') + m('平均每筆賠', st.losses ? fPct(st.avgLoss) : '—', 'down', '盈虧比') +
@@ -53,11 +54,11 @@ function viewStats() {
     '<section><h3>是實力還是運氣　只看你自己的單</h3><div class="meter"><i style="width:' + w + '%"></i><u></u></div><p style="font-size:14px;color:var(--ink2);line-height:1.8">' + luck + '</p></section>' +
     '<section><h3>你現在最該改的地方　只看你自己的單</h3>' + (wk.length ? '<div class="list">' + wk.map((x) => '<button class="row lesson" data-act="lesson" data-id="' + x.lesson + '"><span class="body"><b>' + esc(x.title) + '</b><span class="sub">' + esc(x.detail) + '　重看第 ' + x.lesson + ' 關</span></span><i class="chev"></i></button>').join('') + '</div>' : '<div class="empty">' + (T.length < 8 ? '交易滿 8 筆之後，這裡會指出你最常犯的錯。' : '最近 30 筆沒有發現明顯的壞習慣。') + '</div>') + '</section>' +
     (state.rules ? '<section><h3>我的規則</h3><div class="list"><div class="row"><div class="row-main"><span>每筆最多賠</span><b>' + (state.rules.risk * 100).toFixed(0) + '%</b></div></div><div class="row"><div class="row-main"><span>一天最多賠</span><b>' + (state.rules.day * 100).toFixed(0) + '%</b></div></div><div class="row"><div class="row-main"><span>盈虧比最低</span><b>' + state.rules.rr + '</b></div></div></div></section>' : '') +
-    '<section><h3>' + who + '的交易紀錄</h3>' + (T.length ? '<div class="list">' + T.slice(-40).reverse().map((t) => '<button class="row" data-act="trade" data-id="' + t.id + '"><div class="row-main"><div><b>' + esc(t.sym) + '</b>' + (t.owner === 'team' ? '<span class="tag who-t">' + (t.src === 'deleg' ? '委託團隊' : '團隊') + '</span>' : '') + '<span class="tag">' + (t.side === 'long' ? '買漲' : '買跌') + (t.lev > 1 ? ' ' + t.lev + 'x' : '') + '</span><div class="sub">' + fT(t.t1) + '　' + WHY[t.why] + '　' + (E.REASONS[t.reason] || '未選理由') + '</div></div><div class="right"><b class="' + cls(t.pnl) + '">' + fS(t.pnl) + '</b><div class="sub">' + fPct(t.pct) + (t.r != null ? '　' + fR(t.r) : '') + '</div></div></div></button>').join('') + '</div>' : '<div class="empty">還沒有完成的交易。</div>') + '</section>' +
-    compareHTML() +
-    '<section><h3>設定</h3><div class="list"><button class="row" data-act="sync"><div class="row-main"><span>雲端同步（GitHub）</span><span class="sub">' + esc(syncStatus()) + '</span></div></button><div class="row"><button class="toggle" role="switch" aria-checked="' + state.settings.twColors + '" data-act="tw"><span>紅漲綠跌<span class="sub" style="display:block">台股的習慣。預設是綠漲紅跌。</span></span><i class="sw"></i></button></div><div class="row"><div class="row-main"><span>行情來源</span><span class="sub">' + (S.mode === 'live' ? '幣安公開行情（即時）' : S.mode === 'sim' ? '系統模擬（練習用）' : '連線中') + '</span></div></div><div class="row"><div class="row-main"><span>幣種</span><span class="sub">24 小時成交額 100 萬美元以上的加密貨幣（最多 250 個、至少 50 個）</span></div></div><div class="row"><div class="row-main"><span>匯率</span><span class="sub">固定以 1 USDT ≈ ' + TWD + ' 台幣估算</span></div></div><div class="row"><button class="toggle" data-act="reset"><span style="color:var(--down)">清除全部資料，從頭開始</span><i class="chev"></i></button></div></div></section>'
-  );
+    '<section><h3>' + who + '的交易紀錄</h3>' + (T.length ? '<div class="list">' + T.slice(-40).reverse().map((t) => '<button class="row" data-act="trade" data-id="' + t.id + '"><div class="row-main"><div><b>' + esc(t.sym) + '</b>' + (t.owner === 'team' ? '<span class="tag who-t">' + (t.src === 'deleg' ? '委託團隊' : '團隊') + '</span>' : '') + '<span class="tag">' + (t.side === 'long' ? '買漲' : '買跌') + (t.lev > 1 ? ' ' + t.lev + 'x' : '') + '</span><div class="sub">' + fT(t.t1) + '　' + WHY[t.why] + '　' + (E.REASONS[t.reason] || '未選理由') + '</div></div><div class="right"><b class="' + cls(t.pnl) + '">' + fS(t.pnl) + '</b><div class="sub">' + fPct(t.pct) + (t.r != null ? '　' + fR(t.r) : '') + '</div></div></div></button>').join('') + '</div>' : '<div class="empty">還沒有完成的交易。</div>') + '</section>',
+    settings: '<section><h3>設定</h3><div class="list"><button class="row" data-act="sync"><div class="row-main"><span>雲端同步（GitHub）</span><span class="sub">' + esc(syncStatus()) + '</span></div></button><div class="row"><button class="toggle" role="switch" aria-checked="' + state.settings.twColors + '" data-act="tw"><span>紅漲綠跌<span class="sub" style="display:block">台股的習慣。預設是綠漲紅跌。</span></span><i class="sw"></i></button></div><div class="row"><div class="row-main"><span>行情來源</span><span class="sub">' + (S.mode === 'live' ? '幣安公開行情（即時）' : S.mode === 'sim' ? '系統模擬（練習用）' : '連線中') + '</span></div></div><div class="row"><div class="row-main"><span>幣種</span><span class="sub">24 小時成交額 100 萬美元以上的加密貨幣（最多 250 個、至少 50 個）</span></div></div><div class="row"><div class="row-main"><span>匯率</span><span class="sub">固定以 1 USDT ≈ ' + TWD + ' 台幣估算</span></div></div><div class="row"><button class="toggle" data-act="reset"><span style="color:var(--down)">清除全部資料，從頭開始</span><i class="chev"></i></button></div></div></section>'
+  };
 }
+function viewStats() { const p = statsParts(); return p.assets + p.perf + p.settings; }
 function drawSpark() {
   const c = $('#spark');
   if (!c) return;
@@ -85,23 +86,24 @@ function render() {
   const v = $('#view');
   const top = v.scrollTop;
   v.classList.toggle('fixed', S.view === 'trade');
-  v.innerHTML = S.view === 'home' ? viewHome() : S.view === 'trade' ? viewTrade() : S.view === 'team' ? viewTeam() : S.view === 'learn' ? viewLearn() : viewStats();
+  v.innerHTML = S.view === 'home' ? viewHome() : S.view === 'trade' ? viewTrade() : S.view === 'team' ? viewTeam() : S.view === 'research' ? viewResearch() : viewAccount();
   v.scrollTop = S.view === 'trade' ? 0 : top;
   $$('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.v === S.view));
-  $('#rankPill').textContent = '段位 ' + state.rank + ' ' + E.RANKS[state.rank].name;
   hdrEq();
   document.documentElement.dataset.tw = state.settings.twColors ? '1' : '0';
   setMode(S.mode, S.stale);
   if (S.view === 'trade') { bindChart(); renderBar(); tickUI(); drawChart(); }
   document.documentElement.classList.toggle('wide', !!WIDE.matches);
-  if (S.view === 'stats') drawSpark();
+  if (S.view === 'account') drawSpark();
 }
-function go(view) {
-  S.view = view;
+function go(view, sub) {
+  const r = parseRoute('#' + String(view || '') + (sub ? '/' + sub : ''));
+  S.view = r.v;
+  if (r.s) { S.sub = S.sub || {}; S.sub[r.v] = r.s; }
   S.cross = null;
   render();
   $('#view').scrollTop = 0;
-  try { if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view); } catch (e) { return; }
+  try { const h = routeHash(); if (location.hash !== h) history.replaceState(null, '', h); } catch (e) { return; }
 }
 
 function openSheet(kind, html) {
@@ -228,7 +230,7 @@ function fundGo(sign) {
   openFunds(true);
   tickUI();
   renderBar();
-  if (S.view === 'stats') render();
+  if (S.view === 'account') render();
   else if (S.view === 'trade') render();
 }
 function bookBody() {

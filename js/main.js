@@ -35,12 +35,13 @@ async function boot() {
   });
   $('#sheet .backdrop').addEventListener('click', () => closeSheet());
   $$('.tabs a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.dataset.v); }));
-  $('#rankPill').addEventListener('click', () => go('learn'));
   if (WIDE.addEventListener) WIDE.addEventListener('change', () => { S.hover = null; render(); });
   if (XL.addEventListener) XL.addEventListener('change', () => { S.hover = null; render(); });
   for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
-  const h = (location.hash || '').slice(1);
-  S.view = ['home', 'trade', 'team', 'learn', 'stats'].includes(h) ? h : 'home';
+  const rt = parseRoute(location.hash);
+  S.view = rt.v;
+  if (rt.s) { S.sub = S.sub || {}; S.sub[rt.v] = rt.s; }
+  window.addEventListener('hashchange', () => { const r = parseRoute(location.hash); if (r.v !== S.view || (r.s && r.s !== subOf(r.v))) go(r.v, r.s); });
   for (const k of Object.keys(state.lastPrices)) S.prices[k] = state.lastPrices[k];
   setMode('connecting', false);
   render();

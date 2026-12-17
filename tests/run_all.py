@@ -66,13 +66,14 @@ def regime_checks(pg):
       out.feat = [ft({ reg: 70, dist: 5, rs: 0.9, cbp: 0.001, ivol: 1.3 }, 'long'), ft({ reg: 50, dist: 3, rs: 0.9, cbp: -0.001, ivol: 0.8 }, 'short'), ft({ reg: 20, dist: 0, rs: 0.5, cbp: 0, ivol: 1 }, 'long'), ft({}, 'long')];
       out.shadowMin = [L.SHADOW_MIN.cbp, L.SHADOW_MIN.ivol];
       out.samples = (TS.samples || []).length; out.rsS = (TS.samples || []).filter((x) => x.f && x.f.rs && x.f.rs !== 'na').length; out.mfeS = (TS.samples || []).filter((x) => Number.isFinite(x.mfe) && x.d > 0).length;
-      go('team'); S.teamMore = true; refreshTeam();
+      go('research', 'market');
       const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /市場體質/.test(h.textContent));
       out.txt = el ? el.parentElement.textContent : '';
+      go('team', 'office');
       out.crew = !!Array.from(document.querySelectorAll('#view .crew')).find((c) => /體質分析師/.test(c.textContent) && /市場體質 [0-9]+ 分/.test(c.textContent));
       return out;
     }""")
-    pg.evaluate("() => { const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /市場體質/.test(h.textContent)); if (el) el.scrollIntoView(); }")
+    pg.evaluate("() => { go('research', 'market'); const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /市場體質/.test(h.textContent)); if (el) el.scrollIntoView(); }")
     pg.wait_for_timeout(300)
     pg.screenshot(path=H.OUT + 'regime-team.png')
     check('體質：市場體質分數 0～100（比特幣趨勢、山寨參與度、資金費率、回撤波動、動能），市佔率不足 30 天時權重分給其他項', g['score'] is not None and 0 <= g['score'] <= 100 and g['zone'] in ('on', 'neutral', 'off') and set(['trend', 'breadth', 'fund', 'dd', 'thrust']) <= set(g['comps']) and 'dom' not in g['comps'] and g['alt'] >= 5, g)
@@ -150,14 +151,17 @@ def ui_tests(W, Hh, port):
     pg.wait_for_timeout(1500)
     r = pg.evaluate('() => ({ favs: state.favs, ind: [state.settings.ema, state.settings.boll, state.settings.sub], orders: state.orders.length, hand: state.positions.some((p) => p.hand && p.owner === "team" && p.until) })')
     check(tag + '：重新整理後自選、指標、掛單、交給團隊的單都還在', 'ETH' in r['favs'] and r['ind'] == [True, True, 'macd'] and r['orders'] >= 1 and r['hand'], r)
-    for v in ['team', 'learn', 'stats', 'trade', 'home']:
-        pg.evaluate('v => go(v)', v); pg.wait_for_timeout(500); pg.screenshot(path=H.OUT + tag + '-' + v + '.png')
-    pg.evaluate("() => { go('team'); onAct('tmore'); }"); pg.wait_for_timeout(600); pg.screenshot(path=H.OUT + tag + '-team-more.png', full_page=False)
-    more = pg.evaluate("() => ({ on: S.teamMore, whale: (document.querySelector('#view .cols') || {}).innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
-    pg.evaluate("() => onAct('tmore')"); pg.wait_for_timeout(300)
-    less = pg.evaluate("() => ({ on: S.teamMore, whale: (document.querySelector('#view .cols') || {}).innerText.includes('巨鯨觀察員'), strat: document.querySelector('#view').innerText.includes('策略淘汰制') })")
-    check(tag + '：團隊頁專業分析可以展開收起，策略淘汰制一直在', more['on'] and more['whale'] and more['strat'] and not less['on'] and not less['whale'] and less['strat'], [more, less])
-    of = pg.evaluate("""() => { go('team'); const n = document.querySelectorAll('#view .crew').length; const live = !!document.querySelector('#view .live .stream, #view .live .empty'); teamLog('測試：風控長紀錄', '風控長'); refreshTeam(); onAct('tcrew', 'risk'); const sh = S.sheetKind === 'crew' && document.querySelector('#sheetBody').innerText.includes('測試：風控長紀錄'); closeSheet(); const bad = CREW.map((c) => crewState(c)).filter((x) => !ST_TXT[x.st] || !x.task).length; return { n, crew: CREW.length, live, sh, bad }; }""")
+    pages = [('team', 'office', '團隊額度'), ('team', 'perf', '策略淘汰制'), ('team', 'risk', '防守規則'), ('team', 'decide', '團隊守則'), ('research', 'market', '今日簡報'), ('research', 'sectors', '板塊輪動'), ('research', 'tech', '技術分析師'), ('research', 'news', '事件日曆'), ('account', 'assets', '你和團隊'), ('account', 'perf', '的成績'), ('account', 'learn', '課程'), ('account', 'settings', '雲端同步'), ('trade', None, ''), ('home', None, '今天該不該交易')]
+    miss = []
+    for v, sb, want in pages:
+        pg.evaluate('([v, s]) => go(v, s)', [v, sb]); pg.wait_for_timeout(400); pg.screenshot(path=H.OUT + tag + '-' + v + ('-' + sb if sb else '') + '.png')
+        got = pg.evaluate("() => ({ txt: document.querySelector('#view').innerText, hash: location.hash, on: (document.querySelector('.tabs a.on') || {}).dataset.v, sub: (document.querySelector('#view .subnav .on') || {}).textContent })")
+        if want not in got['txt'] or got['on'] != v or (sb and got['hash'] != '#' + v + '/' + sb): miss.append([v, sb, got['hash'], got['on']])
+    al = pg.evaluate("() => { go('learn'); const a = [S.view, subOf('account')]; go('stats'); const b = [S.view, subOf('account')]; go('team'); onAct('sub', 'risk'); const c = [location.hash, document.querySelector('#view').innerText.includes('防守規則')]; return [a, b, c]; }")
+    check(tag + '：五個工作區與 12 個子分頁都能打開、網址正確、舊網址會轉到新位置', not miss and al == [['account', 'learn'], ['account', 'perf'], ['#team/risk', True]], [miss, al])
+    nt = pg.evaluate("() => { localStorage.removeItem('gaoqian.nseen'); feed('週報', '測試通知 ' + Date.now()); hdrEq(); const before = noteUnread(); const badge = !!document.querySelector('#noteBtn i'); onAct('notes'); const open = S.sheetKind === 'notes' && document.querySelector('#sheetBody').innerText.includes('測試通知'); onAct('nread'); hdrEq(); return { before, badge, open, after: noteUnread(), badge2: !!document.querySelector('#noteBtn i') }; }")
+    check(tag + '：通知中心有未讀數字、可以打開、全部標為已讀', nt['before'] >= 1 and nt['badge'] and nt['open'] and nt['after'] == 0 and not nt['badge2'], nt)
+    of = pg.evaluate("""() => { go('team', 'office'); const n = document.querySelectorAll('#view .crew').length; const live = !!document.querySelector('#view .live .stream, #view .live .empty'); teamLog('測試：風控長紀錄', '風控長'); refreshTeam(); onAct('tcrew', 'risk'); const sh = S.sheetKind === 'crew' && document.querySelector('#sheetBody').innerText.includes('測試：風控長紀錄'); closeSheet(); const bad = CREW.map((c) => crewState(c)).filter((x) => !ST_TXT[x.st] || !x.task).length; return { n, crew: CREW.length, live, sh, bad }; }""")
     check(tag + '：團隊頁每位成員都顯示真實狀態、即時動態，點成員看工作紀錄', of['n'] == of['crew'] and of['live'] and of['sh'] and of['bad'] == 0, of)
     check(tag + '：五個分頁都能打開', not errs, errs[:3])
     stop()
@@ -386,7 +390,7 @@ def kronos_checks(pg):
     c = pg.evaluate('() => { const kf = krChart("BTC", S.candles); drawChart(); return { kf: !!kf, extra: kf && kf.extra, n: S.candles.length }; }')
     pg.screenshot(path=H.OUT + 'kronos-chart.png')
     check('Kronos：1 小時 K 線畫出未來 24 小時預測', c['kf'] and c['extra'] >= 23, c)
-    p = pg.evaluate('''() => { go('team'); S.teamMore = true; refreshTeam(); const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /Kronos/.test(h.textContent)); return { has: !!el, txt: el ? el.parentElement.textContent.slice(0, 400) : '' }; }''')
+    p = pg.evaluate('''() => { go('research', 'tech'); const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /Kronos/.test(h.textContent)); return { has: !!el, txt: el ? el.parentElement.textContent.slice(0, 400) : '' }; }''')
     pg.wait_for_timeout(300)
     pg.screenshot(path=H.OUT + 'kronos-team.png', full_page=False)
     check('Kronos：團隊頁顯示回測結果、團隊怎麼用、目前預測', p['has'] and '歷史回測' in p['txt'] and '影子條件' in p['txt'] and 'BTC' in p['txt'], p)

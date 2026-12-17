@@ -126,7 +126,12 @@ const WIDE = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : { ma
 const XL = window.matchMedia ? window.matchMedia('(min-width: 1680px)') : { matches: false, addEventListener() {} };
 const coinsBox = () => '<div class="sidebox"><h3>幣種　' + S.coins.length + ' 個</h3>' + coinSearch('coinQs') + '<div id="sideHead">' + coinsHead() + '</div><div class="list side-coins">' + coinRows() + '</div></div>';
 function sideHTML() {
-  return '<div class="sidebox"><h3>持倉與掛單</h3>' + bookBody() + '</div>' + (XL.matches ? '' : coinsBox());
+  return '<div class="sidebox"><h3>帳戶</h3>' + fundsLine() + '<p class="sub">持倉、掛單、訂單簿和成交在圖表下方。</p></div>' + (XL.matches ? deskTeamBox() : coinsBox());
+}
+function deskTeamBox() {
+  const P = teamPos();
+  const F = (TS.feed || []).slice(-8).reverse();
+  return '<div class="sidebox"><h3 class="hrow">團隊<button class="lnk" data-act="go" data-id="team">辦公室</button></h3><div class="sub">' + (TS.auto && state.settings.teamPct > 0 ? '自己找單中' : '只找訊號') + '・手上 ' + P.length + ' 筆</div>' + (F.length ? '<ol class="stream">' + F.map((x) => '<li><time>' + fHM(x.t) + '</time><b>' + esc(x.who) + '</b><span>' + esc(x.text.length > 60 ? x.text.slice(0, 60) + '…' : x.text) + '</span></li>').join('') + '</ol>' : '<div class="empty">團隊開始工作後會出現在這裡。</div>') + '</div>';
 }
 function renderSide() {
   const el = $('#side');
@@ -166,6 +171,7 @@ function hdrEq() {
     if (tk.dataset.h !== th) { tk.dataset.h = th; tk.innerHTML = th; }
   }
   sbarUpdate();
+  if (typeof noteBtnUpdate === 'function') noteBtnUpdate();
 }
 const APP_VER = '2026.12.17';
 function sbarUpdate() {
