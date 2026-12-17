@@ -99,6 +99,7 @@ async function loadAllHistory() {
   const take = (sym, k) => {
     if (k.length <= 200) return;
     TS.rt[sym] = Team.ratios(k.slice(-3000));
+    if (typeof rsHist === 'function') rsHist(sym, k);
     for (const x of L.samplesFrom(k, dirAt, (t) => extAt(sym, t))) { x.sym = sym; samples.push(x); }
   };
   if (hist.BTC) take('BTC', hist.BTC);
@@ -109,6 +110,10 @@ async function loadAllHistory() {
     await sleep(10);
   });
   if (failed) TS.err = failed + ' 個幣的歷史資料讀取失敗';
+  if (typeof rsBuild === 'function') {
+    rsBuild();
+    for (const x of samples) if (x.f && x.t0) x.f.rs = L.rsState(rsAt(x.sym, x.t0), x.key.split(':')[1]);
+  }
   TS.samples = samples;
   TS.histAt = histAt;
   TS.results = evalSamples(samples);
@@ -345,6 +350,8 @@ function learnFromClosed() {
     j.t1 = t.t1;
     j.exit = t.why;
     j.ok = j.r > 0;
+    const pl = j.plan, dd = pl && pl.e > 0 && pl.sl > 0 ? Math.abs(pl.e - pl.sl) : 0;
+    if (dd > 0 && j.hi > 0 && j.lo > 0) { const lg = j.side === 'long'; j.mfe = +Math.max(0, (lg ? j.hi - pl.e : pl.e - j.lo) / dd).toFixed(3); j.mae = +Math.max(0, (lg ? pl.e - j.lo : j.hi - pl.e) / dd).toFixed(3); }
     if (j.src === 'deleg') { j.review = '你委託的單：結果 ' + L.fmtR(j.r) + '。團隊和你完全分開，這筆不列入團隊學習。'; changed = true; continue; }
     const prev = TS.journal.filter((x) => x !== j && x.r != null && !x.cancel && x.src !== 'deleg' && x.type === j.type && x.side === j.side && x.f && j.f && x.f.align === j.f.align);
     const pAvg = prev.length ? prev.reduce((a, x) => a + x.r, 0) / prev.length : null;
@@ -365,6 +372,8 @@ function teamManage() {
   for (const p of teamPos()) {
     const px = S.prices[p.sym];
     if (!(px > 0)) continue;
+    const jj = TS.journal.find((x) => x.id === p.id);
+    if (jj) { jj.hi = Math.max(jj.hi || px, px); jj.lo = Math.min(jj.lo || px, px); }
     if (p.until && now >= p.until) {
       const r = E.closePosition(state, p.id, px, now, 'time', S.prices);
       if (r.ok) { teamLog('團隊 ' + p.sym + ' 抱滿 4 小時出場，' + fS(r.trade.pnl) + ' USDT'); changed = true; }

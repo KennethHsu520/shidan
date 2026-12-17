@@ -44,6 +44,45 @@ console.log(JSON.stringify(out));
     check('引擎：自選與提醒資料驗證', r['favs'] == ['BTC', 'ETH'] and r['alerts'] == 1 and r['nextId'], r)
     check('引擎：資料存回讀出總資產不變', r['eqOk'])
 
+def signal_tests():
+    r = json.loads(subprocess.check_output(['node', os.path.join(ROOT, 'tests', 'js', 'signals.js'), ROOT]).decode())
+    check('訊號：收斂突破（布林寬度最窄後放量突破）', r['sq'] == ['squeeze:long'] and r['sqFlag'], r)
+    check('訊號：力竭錘子（急跌、跌破又收回、長下影、爆量），停損放在低點', r['hm'] == ['hammer:long'] and r['hmStop'], r)
+    check('訊號：模擬出場記下最大浮盈與浮虧（R）', r['sim'] == {'t': ['target', 4, 0], 's': ['stop', 0.6, 1]}, r['sim'])
+
+def regime_checks(pg):
+    g = pg.evaluate("""async () => {
+      await loadRegime(S.coins);
+      const now = Date.now(); const r = rgAt(now);
+      const out = { score: r && Math.round(r.score), zone: r && r.zone, comps: r ? Object.keys(r.C).filter((k) => r.C[k]) : [], alt: RG.uni.length, okCb: RG.ok.cb, okDv: RG.ok.dv, live: RG.live && RG.live.n };
+      out.dist = distAt(now); out.ftd = ftdState();
+      const e = extAt('ETH', now, true);
+      out.ext = ['reg', 'dist', 'rs', 'cbp', 'ivol'].filter((k) => e[k] != null);
+      const bt = rgAt(now - 5 * 86400000);
+      out.bt = bt && Math.round(bt.score);
+      out.btDom = bt ? !bt.C.dom : null;
+      const kk = Array.from({ length: 300 }, (_, j) => { const c = 100 + 3 * Math.sin(j / 9); return { t: now - (300 - j) * 300000, o: c, h: c * 1.002, l: c * 0.998, c, v: 1000 }; }); const ind = Team.prepare(kk); const i = kk.length - 2;
+      const ft = (x, side) => { const f = L.features(ind, kk, i, side, 'flat', 1, x, null); return [f.reg, f.dist, f.rs, f.cbp, f.ivol].join(','); };
+      out.feat = [ft({ reg: 70, dist: 5, rs: 0.9, cbp: 0.001, ivol: 1.3 }, 'long'), ft({ reg: 50, dist: 3, rs: 0.9, cbp: -0.001, ivol: 0.8 }, 'short'), ft({ reg: 20, dist: 0, rs: 0.5, cbp: 0, ivol: 1 }, 'long'), ft({}, 'long')];
+      out.shadowMin = [L.SHADOW_MIN.cbp, L.SHADOW_MIN.ivol];
+      out.samples = (TS.samples || []).length; out.rsS = (TS.samples || []).filter((x) => x.f && x.f.rs && x.f.rs !== 'na').length; out.mfeS = (TS.samples || []).filter((x) => Number.isFinite(x.mfe) && x.d > 0).length;
+      go('team'); S.teamMore = true; refreshTeam();
+      const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /市場體質/.test(h.textContent));
+      out.txt = el ? el.parentElement.textContent : '';
+      out.crew = !!Array.from(document.querySelectorAll('#view .crew')).find((c) => /體質分析師/.test(c.textContent) && /市場體質 [0-9]+ 分/.test(c.textContent));
+      return out;
+    }""")
+    pg.evaluate("() => { const el = Array.from(document.querySelectorAll('#view section h3')).find((h) => /市場體質/.test(h.textContent)); if (el) el.scrollIntoView(); }")
+    pg.wait_for_timeout(300)
+    pg.screenshot(path=H.OUT + 'regime-team.png')
+    check('體質：市場體質分數 0～100（比特幣趨勢、山寨參與度、資金費率、回撤波動、動能），市佔率不足 30 天時權重分給其他項', g['score'] is not None and 0 <= g['score'] <= 100 and g['zone'] in ('on', 'neutral', 'off') and set(['trend', 'breadth', 'fund', 'dd', 'thrust']) <= set(g['comps']) and 'dom' not in g['comps'] and g['alt'] >= 5, g)
+    check('體質：回測時用當時的資料重算（不偷看），派發日、追蹤日算得出來', g['bt'] is not None and g['btDom'] and g['dist'] is not None and g['ftd'] is not None, g)
+    check('體質：相對強弱、Coinbase 溢價、隱含波動率讀得到並進入學習條件', g['live'] and g['okCb'] and g['okDv'] and g['ext'] == ['reg', 'dist', 'rs', 'cbp', 'ivol'], g)
+    check('體質：學習條件分類正確，Coinbase 溢價與隱含波動率是影子條件（30 份）', g['feat'] == ['on,high,with,pos,high', 'mid,mid,against,neg,low', 'off,low,mid,flat,mid', 'na,na,na,na,na'] and g['shadowMin'] == [30, 30], g['feat'])
+    check('體質：時光機樣本有相對強弱、最大浮盈浮虧與停損距離（滑價測試用）', g['samples'] > 0 and g['rsS'] > g['samples'] * 0.5 and g['mfeS'] == g['samples'], g)
+    t = g['txt']
+    check('體質：團隊頁顯示市場體質、派發日、相對強弱、出場檢討、滑價壓力測試、影子觀察，成員有體質分析師', all(x in t for x in ['分・', '派發日', '追蹤日', '最強', '出場檢討', '滑價', 'Coinbase', 'DVOL']) and g['crew'], t[:600])
+
 def ui_tests(W, Hh, port):
     pg, errs, stop, ctx = H.start(W, Hh, port, init=SIM, pw=pw)
     pg.wait_for_function('() => window.__shidan && window.__shidan.S.mode === "sim"', timeout=60000)
@@ -271,6 +310,7 @@ def live_tests(port):
     g = pg.evaluate('''async () => { WH.lOk = false; GLQ.t = 0; GLQ.last = 0; GLQ.seen = new Set(); WH.liq = []; const n = await liqPoll(); const l = liqSum(60); return { src: MD.src, fund: (MD.fund.BTC || []).length, oi: (MD.oi.BTC || []).length, top: (MD.top.BTC || []).length, okOi: MD.ok.oi, now: MD.fundNow.ETH, n, lsrc: WH.lSrc, long: l.long, short: l.short, btcLiq: l.by.BTC ? l.by.BTC.long : 0, again: await (async () => { GLQ.t = 0; return liqPoll(); })(), ext: extAt('BTC', Date.now() - 600000), name: srcName(), dc: dataCheck ? JSON.stringify(dataCheck()).includes('Gate.io') : null }; }''')
     check('即時：幣安期貨被擋時改用 Gate.io（資金費率、未平倉、大戶多空比、爆倉）', g['src'] == 'gate' and g['fund'] >= 80 and g['oi'] >= 400 and g['top'] >= 400 and g['okOi'] and g['n'] == 2 and g['lsrc'] == 'gate' and abs(g['btcLiq'] - 20000 * 0.0001 * 68000) < 68000 * 0.2 and g['again'] == 0 and 'fund' in g['ext'] and 'oiChg' in g['ext'] and 'top' in g['ext'] and 'fz' in g['ext'] and g['name'] == 'Gate.io 期貨' and g['dc'], g)
     kronos_checks(pg)
+    regime_checks(pg)
     check('即時：沒有錯誤', not errs, errs[:3])
     stop()
 
@@ -348,10 +388,10 @@ def runner_tests(portA, portB):
     stopA()
 
 port = 8801
-for fn, args in [(engine_tests, ()), (ui_tests, (390, 844)), (ui_tests, (1440, 900)), (team_tests, ()), (live_tests, ()), (runner_tests, ())]:
+for fn, args in [(engine_tests, ()), (signal_tests, ()), (ui_tests, (390, 844)), (ui_tests, (1440, 900)), (team_tests, ()), (live_tests, ()), (runner_tests, ())]:
     try:
         if fn is runner_tests: p0 = port; port += 2; fn(p0, p0 + 1)
-        elif fn is engine_tests: fn()
+        elif fn in (engine_tests, signal_tests): fn()
         else: p0 = port; port += 1; fn(*args, p0)
     except Exception as e:
         check(fn.__name__ + ' 執行', False, repr(e)[:300])

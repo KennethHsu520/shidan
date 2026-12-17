@@ -102,7 +102,7 @@ function brainCheck(sig) {
   const fgv = MD.fg.length ? MD.fg[MD.fg.length - 1].v : null;
   if (long && fgv != null && fgv >= 75 && sig.type === 'breakout') return { block: '市場極度貪婪，不追高突破', mult, notes };
   if (!long && fgv != null && fgv <= 20) { mult *= 0.5; notes.push('極度恐懼時追空容易被軋，半量'); }
-  if (long && f.news === 'priced' && (sig.type === 'breakout' || sig.type === 'grail')) return { block: '好消息已經漲過，不追', mult, notes };
+  if (long && f.news === 'priced' && (sig.type === 'breakout' || sig.type === 'grail' || sig.type === 'squeeze')) return { block: '好消息已經漲過，不追', mult, notes };
   if (long && f.deriv === 'crowd') { mult *= 0.5; notes.push('多頭擁擠，提防回檔清算，半量'); }
   if (!long && f.deriv === 'squeeze') { mult *= 0.5; notes.push('軋空風險高，半量'); }
   if (ly.against === 1) { mult *= 0.75; notes.push(ly.L3.find((x) => x.against).k + '方向相反，減碼'); }

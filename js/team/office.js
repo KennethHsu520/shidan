@@ -1,6 +1,6 @@
 const CREW = [
   { id: 'cd', name: '市場總監', role: '判斷大盤方向', who: ['市場總監'], desc: '每分鐘看比特幣 1 小時線的 4 項指標，加上結構層、資金層、觸發層三層判斷，決定今天偏多、偏空還是盤整。' },
-  { id: 'hunt', name: '機會獵人', role: '掃描訊號', who: ['掃描器', '機會獵人'], desc: '每分鐘掃描前 100 大幣的 5 分 K：突破、拉回、反彈、0.618 回檔、聖杯，找出值得做的訊號並評級。' },
+  { id: 'hunt', name: '機會獵人', role: '掃描訊號', who: ['掃描器', '機會獵人'], desc: '每分鐘掃描前 100 大幣的 5 分 K：突破、拉回、反彈、0.618 回檔、聖杯、收斂突破、力竭錘子，找出值得做的訊號並評級。' },
   { id: 'trader', name: '交易員', role: '下單與管單', who: ['交易員'], desc: '照交易計畫進場、移動停損、停利和時間到出場；每筆都寫進團隊筆記。' },
   { id: 'risk', name: '風控長', role: '防守規則', who: ['風控長'], desc: '每日虧損 3%、每週 5%、回落 15%、同時風險 5%、同方向 3%、連賠冷靜、比特幣急動暫停。這些是硬性規定。' },
   { id: 'judge', name: '策略評審', role: '策略淘汰制', who: ['策略評審', '週報'], desc: '每種策略看最近 20 筆實戰：賺的加權、賠的降權、統計上確定賠錢才淘汰；淘汰後由影子單證明恢復才回歸。每週一出週報。' },
@@ -10,6 +10,7 @@ const CREW = [
   { id: 'shadow', name: '影子單', role: '檢查沒做的單', who: ['影子單'], desc: '團隊沒做的每個訊號都在背後照出場計畫跑完，看每一關是不是擋太多或擋太少。' },
   { id: 'thesis', name: '論點追蹤', role: '盯進場理由', who: ['論點追蹤'], desc: '記下每筆單進場時成立的理由，兩項以上翻轉或出現重大壞消息就提早出場。' },
   { id: 'whale', name: '巨鯨觀察員', role: '大單與爆倉', who: ['巨鯨觀察員'], desc: '追蹤大單、爆倉和大戶多空比，只當參考；方向相反且金額很大才算一個反方理由。' },
+  { id: 'reg', name: '體質分析師', role: '市場體質與相對強弱', who: ['體質分析師'], desc: '每小時算市場體質 0～100 分（比特幣趨勢、山寨幣參與度、資金費率、回撤與波動、30 天動能、市佔率）、比特幣派發日和底部確認，並把所有幣依 72 小時漲跌排出強弱。這些都當學習條件，用實際成績決定份量。' },
   { id: 'kron', name: 'AI 預測員', role: 'Kronos K 線預測', who: ['AI 預測員'], desc: '每小時用開源模型 Kronos 預測主要幣種未來 24 小時，給出上漲機率和價格區間。先當影子條件，用實際成績證明有用才算進團隊判斷。' },
   { id: 'news', name: '新聞分析', role: '讀新聞', who: ['新聞'], desc: '每 5 分鐘讀新聞，判斷好壞與幣種；駭客、下架、停止提款這類重大壞消息會擋住買漲。' },
   { id: 'data', name: '資料查核員', role: '資料品質', who: ['資料查核員'], desc: '檢查行情、資金費率、未平倉、恐懼貪婪是否讀得到；有幣沒有報價就先不進場。' },
@@ -113,6 +114,13 @@ function crewState(c) {
     const fresh = Object.keys(KR.d.coins).filter((s) => krCoin(s));
     const b = KR.d.bt && KR.d.bt.h4;
     return { st: fresh.length ? 'on' : 'idle', task: (fresh.length ? fresh.length + ' 個幣有最新預測（' + fHM(KR.d.made) + '）' : '等下一次整點預測') + (b && b.n ? '；回測 4 小時方向命中 ' + Math.round(b.hit * 100) + '%' : '') };
+  }
+  if (c.id === 'reg') {
+    if (S.mode !== 'live') return { st: 'off', task: '練習行情不算市場體質' };
+    const r = typeof rgAt === 'function' ? rgAt(Date.now()) : null;
+    if (!r) return { st: RG.busy || !RG.t ? 'on' : 'warn', task: RG.busy || !RG.t ? '讀取日線資料中' : '資料不足，算不出市場體質' };
+    const d = distAt(Date.now());
+    return { st: 'on', task: '市場體質 ' + Math.round(r.score) + ' 分（' + RG_ZONE[r.zone] + '）' + (d ? '；派發日 ' + d.n + ' 天' : '') + (RG.live ? '；' + RG.live.n + ' 個幣排出強弱' : '') };
   }
   if (c.id === 'cloud') {
     if (RUNNER) return { st: 'on', task: TS.yield ? '手機在用，讓給手機' : '值班中' };

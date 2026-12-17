@@ -57,6 +57,7 @@ const STATUS = () => ({
   replay: TS.gapFrom != null, err: TS.err || null, sync: SY.err || null,
   block: (() => { try { return guard().block || null; } catch (e) { return null; } })(),
   auto: TS.auto, pct: state.settings.teamPct, fut: MD.src || null, liq: (typeof WH !== 'undefined' && WH.lSrc) || null,
+  rg: (() => { try { const r = rgAt(Date.now()); return { score: r ? Math.round(r.score) : null, alt: RG.ok.alt, cb: RG.ok.cb, dv: RG.ok.dv, rs: RG.live ? RG.live.n : 0, dist: (distAt(Date.now()) || {}).n }; } catch (e) { return null; } })(),
   strat: Object.keys(TS.strat || {}).filter((k) => TS.strat[k].st !== 'new' && TS.strat[k].st !== 'normal').map((k) => k + ' ' + TS.strat[k].st),
   veto: (TS.shadows || []).filter((x) => x.barT > Date.now() - 3600000).reduce((a, x) => { a[x.cat] = (a[x.cat] || 0) + 1; return a; }, {})
 });

@@ -167,7 +167,7 @@ function hdrEq() {
   }
   sbarUpdate();
 }
-const APP_VER = '2026.12.11';
+const APP_VER = '2026.12.17';
 function sbarUpdate() {
   const el = $('#sbar');
   if (!el || !WIDE.matches) return;

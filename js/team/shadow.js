@@ -13,7 +13,7 @@ function loadShadow() {
   let r = null;
   try { r = JSON.parse(localStorage.getItem(SHKEY)); } catch (e) { r = null; }
   const okS = (x) => x && typeof x.id === 'string' && E.SYM.test(x.sym) && Team.TYPES[x.type] && (x.side === 'long' || x.side === 'short') && finN(x.barT) && x.plan && [x.plan.entry, x.plan.stop, x.plan.target, x.plan.dist].every(finN) && x.plan.dist > 0 && VETO[x.cat];
-  TS.shadows = Array.isArray(r && r.s) ? r.s.filter(okS).map((x) => ({ id: x.id.slice(0, 80), sym: x.sym, type: x.type, side: x.side, barT: x.barT, plan: { entry: x.plan.entry, stop: x.plan.stop, target: x.plan.target, dist: x.plan.dist }, f: cleanF(x.f), est: finN(x.est) ? x.est : null, grade: ['A', 'B', 'C'].includes(x.grade) ? x.grade : null, go: !!x.go, cat: x.cat, why: String(x.why || '').slice(0, 220), r: finN(x.r) ? x.r : null, how: typeof x.how === 'string' ? x.how.slice(0, 8) : null, t1: finN(x.t1) ? x.t1 : null })).slice(-SH_MAX) : [];
+  TS.shadows = Array.isArray(r && r.s) ? r.s.filter(okS).map((x) => ({ id: x.id.slice(0, 80), sym: x.sym, type: x.type, side: x.side, barT: x.barT, plan: { entry: x.plan.entry, stop: x.plan.stop, target: x.plan.target, dist: x.plan.dist }, f: cleanF(x.f), est: finN(x.est) ? x.est : null, grade: ['A', 'B', 'C'].includes(x.grade) ? x.grade : null, go: !!x.go, cat: x.cat, why: String(x.why || '').slice(0, 220), r: finN(x.r) ? x.r : null, how: typeof x.how === 'string' ? x.how.slice(0, 8) : null, t1: finN(x.t1) ? x.t1 : null, mfe: finN(x.mfe) ? x.mfe : null, mae: finN(x.mae) ? x.mae : null })).slice(-SH_MAX) : [];
   TS.feed = Array.isArray(r && r.feed) ? r.feed.filter((x) => x && finN(x.t) && typeof x.text === 'string' && typeof x.who === 'string').map((x) => ({ t: x.t, who: x.who.slice(0, 10), text: x.text.slice(0, 200) })).slice(-FEED_MAX) : [];
 }
 function saveShadow() {
@@ -80,6 +80,7 @@ function shadowResolve() {
     if (!res) continue;
     x.r = +res.r.toFixed(3);
     x.how = res.how;
+    if (isFinite(res.mfe) && isFinite(res.mae)) { x.mfe = +res.mfe.toFixed(3); x.mae = +res.mae.toFixed(3); }
     x.t1 = kc[i].t + (res.bars + 1) * BAR5;
     done++;
     if (x.go || x.grade === 'A' || x.grade === 'B' || Math.abs(x.r) >= 1.5) feed('影子單', sigName(x) + ' 被「' + VETO[x.cat] + '」擋下，影子結果 ' + L.fmtR(x.r) + (x.r > 0.1 ? '，這次擋錯了' : x.r < 0 ? '，這次擋對了' : ''));

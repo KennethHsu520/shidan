@@ -1,5 +1,5 @@
 const BAR5 = 5 * 60000;
-const MD = { fund: {}, oi: {}, top: {}, fg: [], fundNow: {}, fsym: {}, gsym: {}, gq: {}, gqT: 0, src: null, h1: {}, t: 0, loading: false, ok: { fund: null, oi: null, fg: null } };
+const MD = { h1c: {}, fund: {}, oi: {}, top: {}, fg: [], fundNow: {}, fsym: {}, gsym: {}, gq: {}, gqT: 0, src: null, h1: {}, t: 0, loading: false, ok: { fund: null, oi: null, fg: null } };
 const FAPI = 'https://fapi.binance.com';
 const GATE = 'https://api.gateio.ws/api/v4/futures/usdt';
 const RL_GATE = makeRL(10000, 150);
@@ -90,6 +90,13 @@ function extAt(sym, t, live) {
   if (live && h && Math.abs(t - h.t) < 2 * 3600000) { out.htf = h.dir; if (h.mom != null) out.mom = h.mom; }
   if (live) { const ss = sectState(sym); if (ss) out.sect = ss; }
   if (live && typeof kronAt === 'function') { const kr = kronAt(sym, t, live); if (kr != null) out.kron = kr; }
+  if (typeof regimeAt === 'function') {
+    const rg = regimeAt(t); if (rg != null) out.reg = rg;
+    const ds = distAt(t); if (ds) out.dist = ds.n;
+    const rs = rsAt(sym, t, live); if (rs != null) out.rs = rs;
+    const cb = cbpAt(t); if (cb != null) out.cbp = cb;
+    const iv = ivolAt(t); if (iv != null) out.ivol = iv;
+  }
   return out;
 }
 function h1Dir(h) {
@@ -166,8 +173,10 @@ async function loadMarket(coins) {
     let okO = 0, okT = 0;
     await pool(coins, 8, async (c) => {
       try {
-        const d = h1Dir(await fetchKlines(c, '1h', '&limit=60'));
+        const kk = await fetchKlines(c, '1h', '&limit=100');
+        const d = h1Dir(kk);
         if (d) MD.h1[c] = d;
+        MD.h1c[c] = kk.slice(0, -1).map((b) => ({ t: b.t + 3600000, c: b.c }));
       } catch (e) { MD.h1[c] = null; }
       if (MD.src === 'gate') { const [a, b] = await gateCoin(c); okO += a; okT += b; return; }
       const f = MD.fsym[c];
@@ -188,7 +197,7 @@ async function loadMarket(coins) {
     MD.ok.oi = okO > 0;
     MD.ok.top = okT > 0;
     try {
-      const d = await fetchKlines('BTC', '1d', '&limit=400');
+      const d = await fetchKlines('BTC', '1d', '&limit=800');
       if (d.length > 210) MD.btcD = d;
       const w = await fetchKlines('BTC', '1w', '&limit=230');
       if (w.length > 200) MD.btcW = w;
@@ -204,12 +213,13 @@ async function loadMarket(coins) {
       if (v > 0 && v < 100) {
         let h = [];
         try { h = JSON.parse(localStorage.getItem('gaoqian.dom')) || []; } catch (e) { h = []; }
-        h = (Array.isArray(h) ? h : []).filter((x) => x && x.t > Date.now() - 8 * 86400000 && x.v > 0);
+        h = (Array.isArray(h) ? h : []).filter((x) => x && x.t > Date.now() - 33 * 86400000 && x.v > 0).filter((x, i, a) => x.t > Date.now() - 8 * 86400000 || i === 0 || x.t - a[i - 1].t >= 6 * 3600000);
         if (!h.length || Date.now() - h[h.length - 1].t > 3000000) h.push({ t: Date.now(), v });
         try { localStorage.setItem('gaoqian.dom', JSON.stringify(h)); } catch (e) { h = h.slice(-50); }
         MD.dom = { now: v, hist: h };
       }
     } catch (e) { MD.dom = MD.dom || null; }
+    try { if (typeof loadRegime === 'function') await loadRegime(coins); } catch (e) { RG.t = Date.now(); }
     MD.t = Date.now();
   } finally { MD.loading = false; }
 }

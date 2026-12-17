@@ -34,6 +34,8 @@ function viewTeam() {
     ['Ed Seykota', '大趨勢第一、小賭注、照規則做、不看新聞'],
     ['Linda Raschke', '聖杯：強趨勢裡第一次拉回 20 均線'],
     ['Van Tharp', '每筆用 R 計算，只看平均每筆賺幾 R'],
+    ['Mark Minervini、Stockbee', '收斂突破（波動縮到最窄後突破）、力竭錘子（急跌後跌破又收回的長下影線）'],
+    ['claude-trading-skills', '市場體質分數、比特幣派發日與追蹤日、相對強弱排名、最大浮盈浮虧檢討、滑價壓力測試'],
     ['加密貨幣專屬', '資金費率、未平倉量、恐懼貪婪指數、比特幣急動時小幣暫停、週末半量'],
     ['你的知識庫：三層判斷', '結構層（200 日、200 週均線）定方向，資金層（穩定幣）確認，觸發層（1 小時線、資金費率、未平倉）抓時機'],
     ['你的知識庫：總經', 'CPI、PCE、FOMC 公布前 30 分鐘到後 1 小時不進場'],
@@ -96,7 +98,7 @@ function viewTeam() {
     '<div class="list" style="margin-top:12px"><div class="row"><button class="toggle" role="switch" aria-checked="' + (TS.auto && tp > 0) + '" data-act="tauto"><span>讓團隊自己找單交易<span class="sub" style="display:block">團隊自己判斷前 ' + S.coins.length + ' 大幣哪個值得做；網頁開著時在這台跑，關掉後由雲端團隊每小時接手</span></span><i class="sw"></i></button></div></div>' +
     '<h3 style="margin-top:22px">團隊手上的單</h3>' + (tRows ? '<div class="list">' + tRows + '</div>' : '<div class="empty">目前沒有。</div>') + '</section>' + (gd.block || TS.halt ? guardHTML : '') + stratHTML() + weekHTML() + briefHTML() +
     '<div class="cta morebtn"><button class="btn" data-act="tmore">' + (S.teamMore ? '收起專業分析' : '展開專業分析<small>三層判斷、板塊、技術分析、巨鯨、時光機、守則、筆記等</small>') + '</button></div>' +
-    (S.teamMore ? layersHTML + (moodHTML ? '<section><h3>市場情緒</h3>' + moodHTML + '</section>' : '') + calHTML() + sectorHTML() + taHTML() + (typeof krHTML === 'function' ? krHTML() : '') + exHTML + (gd.block || TS.halt ? '' : guardHTML) + newsHTML() + whaleHTML() +
+    (S.teamMore ? layersHTML + (typeof regimeHTML === 'function' ? regimeHTML() : '') + (moodHTML ? '<section><h3>市場情緒</h3>' + moodHTML + '</section>' : '') + calHTML() + sectorHTML() + taHTML() + (typeof krHTML === 'function' ? krHTML() : '') + exHTML + (gd.block || TS.halt ? '' : guardHTML) + newsHTML() + whaleHTML() +
     '<section><h3>資金控制</h3><div class="big">' + (sz.risk * 100).toFixed(2) + '%<small>下一筆的基本風險</small></div><div class="sub">約 ' + fU(bd.alloc * sz.risk) + ' USDT：停損打到時大約賠這麼多。' + esc(sz.notes.join('，')) + '。實際下單時再依這筆的把握度乘 0.7～1.3 倍。</div>' + riskSvg(J) + '</section>' +
     '<section><h3>判斷準確率</h3><div class="acc"><div><label>最近 20 筆</label>' + accCell(acc.recent) + '</div><div><label>再之前 20 筆</label>' + accCell(acc.before) + '</div><div><label>全部</label>' + accCell(acc.all) + '</div></div>' + (acc.recent.n && acc.before.n ? '<p class="say">' + (acc.recent.avg > acc.before.avg ? '最近比之前做得好，學到的守則有效。' : acc.recent.avg < acc.before.avg ? '最近比之前差，團隊會自動減碼，並繼續修正守則。' : '跟之前差不多。') + '</p>' : '') + '</section>' +
     '<section><h3>訊號獵人　前 ' + S.coins.length + ' 大幣</h3>' + (sigs.length ? '<div class="list">' + sigs.map(sigRow).join('') + '</div>' : '<div class="empty">目前沒有值得做的訊號。團隊每分鐘掃描一次' + (TS.cGrade ? '；另有 ' + TS.cGrade + ' 個訊號被團隊判斷為不值得做。' : '。') + '</div>') + '<div class="sub" style="margin-top:8px">右邊是團隊依照回測和自己的實戰紀錄，預估這筆平均能賺幾 R。大於 ' + L.fmtR(TS.tune ? TS.tune.est : 0.1) + ' 才會做（門檻會依否決紀錄自動調整）。</div></section>' + vetoHTML() +

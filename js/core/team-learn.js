@@ -23,9 +23,15 @@ const TeamLearn = (() => {
     room: { tight: '前方 1R 內就有擋路的高低點（空間小）', mid: '離前方高低點 1～2.5R', open: '前方 2.5R 內沒有擋路的高低點', na: '沒有空間資料' },
     mom: { with: '這個幣 60 小時穩定往這個方向走（滾動夏普高）', against: '這個幣 60 小時穩定往反方向走', flat: '這個幣 60 小時沒有穩定方向', na: '沒有 60 小時走勢資料' },
     fcrowd: { panic: '恐慌中反向做擁擠的一方（費率極端、波動放大）', contra: '反向做擁擠的一方（費率極端、波動普通）', with: '跟著擁擠的一方做（費率極端）', normal: '資金費率不極端', na: '沒有資金費率歷史' },
-    kron: { with: 'Kronos 預測 4 小時往這個方向（機率 60% 以上）', against: 'Kronos 預測 4 小時往反方向', flat: 'Kronos 預測方向不明', na: '沒有 Kronos 預測' }
+    kron: { with: 'Kronos 預測 4 小時往這個方向（機率 60% 以上）', against: 'Kronos 預測 4 小時往反方向', flat: 'Kronos 預測方向不明', na: '沒有 Kronos 預測' },
+    reg: { on: '市場體質 65 分以上', mid: '市場體質 40～64 分', off: '市場體質不到 40 分', na: '沒有市場體質資料' },
+    dist: { low: '比特幣 25 天內派發日 0～2 天', mid: '比特幣 25 天內派發日 3～4 天', high: '比特幣 25 天內派發日 5 天以上（頭部警訊）', na: '沒有派發日資料' },
+    rs: { with: '順相對強弱（買 72 小時最強的 30%、賣最弱的 30%）', against: '逆相對強弱（買弱勢幣、賣強勢幣）', mid: '相對強弱中間', na: '沒有相對強弱資料' },
+    cbp: { pos: 'Coinbase 溢價（美國買盤強）', neg: 'Coinbase 折價（美國賣壓）', flat: 'Coinbase 溢價持平', na: '沒有 Coinbase 溢價資料' },
+    ivol: { high: '比特幣隱含波動率突然升高（14 天平均 1.15 倍以上）', low: '比特幣隱含波動率偏低（14 天平均 0.85 倍以下）', mid: '比特幣隱含波動率正常', na: '沒有隱含波動率資料' }
   };
-  const SHADOW_MIN = { kron: 30 };
+  const SHADOW_MIN = { kron: 30, cbp: 30, ivol: 30 };
+  function rsState(p, side) { if (p == null || !isFinite(p)) return 'na'; return p >= 0.7 ? (side === 'long' ? 'with' : 'against') : p <= 0.3 ? (side === 'long' ? 'against' : 'with') : 'mid'; }
   const MOM_N = 60;
   function momT(closes) {
     if (!closes || closes.length < 31) return null;
@@ -218,7 +224,12 @@ const TeamLearn = (() => {
       room: (() => { const rr = p ? T.roomR(k, i, side, p.dist) : null; return rr == null ? 'na' : rr < 1 ? 'tight' : rr < 2.5 ? 'mid' : 'open'; })(),
       mom: (() => { const m = momAt(k, i); const v = m != null ? m : x.mom; if (v == null || !isFinite(v)) return 'na'; return Math.abs(v) < 1.5 ? 'flat' : (v > 0) === (side === 'long') ? 'with' : 'against'; })(),
       fcrowd: crowdState(x.fz, side, volHot(ind, i)),
-      kron: x.kron == null || !isFinite(x.kron) ? 'na' : x.kron >= 0.6 ? (side === 'long' ? 'with' : 'against') : x.kron <= 0.4 ? (side === 'long' ? 'against' : 'with') : 'flat'
+      kron: x.kron == null || !isFinite(x.kron) ? 'na' : x.kron >= 0.6 ? (side === 'long' ? 'with' : 'against') : x.kron <= 0.4 ? (side === 'long' ? 'against' : 'with') : 'flat',
+      reg: x.reg == null || !isFinite(x.reg) ? 'na' : x.reg >= 65 ? 'on' : x.reg < 40 ? 'off' : 'mid',
+      dist: x.dist == null || !isFinite(x.dist) ? 'na' : x.dist >= 5 ? 'high' : x.dist >= 3 ? 'mid' : 'low',
+      rs: rsState(x.rs, side),
+      cbp: x.cbp == null || !isFinite(x.cbp) ? 'na' : x.cbp > 0.0004 ? 'pos' : x.cbp < -0.0004 ? 'neg' : 'flat',
+      ivol: x.ivol == null || !isFinite(x.ivol) ? 'na' : x.ivol >= 1.15 ? 'high' : x.ivol <= 0.85 ? 'low' : 'mid'
     };
   }
 
@@ -234,7 +245,7 @@ const TeamLearn = (() => {
         const p = T.plan(ind, k, i, s.side, s.stopRef);
         const res = T.simulate(k, i, p, s.side);
         if (!res) continue;
-        out.push({ key, r: res.r, t: k[i].t + (res.bars + 1) * 300000, f: features(ind, k, i, s.side, dirAt ? dirAt(k[i].t) : 'flat', s.volx, extFn ? extFn(k[i].t, ind.c[i]) : null, p) });
+        out.push({ key, r: res.r, t0: k[i].t, d: p.dist / p.entry, mfe: res.mfe, mae: res.mae, t: k[i].t + (res.bars + 1) * 300000, f: features(ind, k, i, s.side, dirAt ? dirAt(k[i].t) : 'flat', s.volx, extFn ? extFn(k[i].t, ind.c[i]) : null, p) });
         busy[key] = i + res.bars;
       }
     }
@@ -396,6 +407,6 @@ const TeamLearn = (() => {
     }
     return { n, hit, rate: n ? hit / n : null };
   }
-  return { SHADOW_MIN, tStat, RULE_T, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
+  return { rsState, SHADOW_MIN, tStat, RULE_T, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
 })();
 if (typeof module !== 'undefined') module.exports.Learn = TeamLearn;

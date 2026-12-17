@@ -118,6 +118,15 @@ def handle(route):
         else:
             return route.fulfill(status=404, body='{}')
         return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(rows))
+    if u.hostname == 'api.exchange.coinbase.com' and u.path == '/products/BTC-USD/candles':
+        from datetime import datetime
+        st = int(datetime.fromisoformat(q['start'][0].replace('Z', '+00:00')).timestamp()); en = int(datetime.fromisoformat(q['end'][0].replace('Z', '+00:00')).timestamp())
+        rows = [[t, 0, 0, 0, price('BTC', (t + 3600) * 1000) * (1 + 0.0008 * math.sin(t / 36000.0)), 1] for t in range(en // 3600 * 3600 - 3600, st - 1, -3600)]
+        return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps(rows))
+    if u.hostname == 'www.deribit.com' and u.path == '/api/v2/public/get_volatility_index_data':
+        st = int(q['start_timestamp'][0]); en = int(q['end_timestamp'][0])
+        rows = [[t, 50, 51, 49, 50 + 8 * math.sin(t / 3.6e7), 0] for t in range(st // 3600000 * 3600000, en - 3600000, 3600000)]
+        return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=json.dumps({'jsonrpc': '2.0', 'result': {'data': rows, 'continuation': None}}))
     if u.hostname == 'raw.githubusercontent.com' and u.path.endswith('/kronos-data/kronos.json'):
         KRONOS['hits'] += 1
         if KRONOS['mode'] == 'bad': return route.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body='{"v":2}')

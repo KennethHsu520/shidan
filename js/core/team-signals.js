@@ -4,7 +4,9 @@ const Team = (() => {
     pullback: { name: '拉回', reason: 'trend', desc: '趨勢中拉回 20 均線，收盤重新站回趨勢方向' },
     reversal: { name: '反彈', reason: 'dip', desc: '超賣（超買）後第一根轉向的 K 線' },
     fib: { name: '0.618 回檔', reason: 'support', desc: '一段漲勢（跌勢）回檔到黃金比例 0.5～0.786 之間，收盤重新站回 0.618 之上（之下），停損放在 0.786 外面' },
-    grail: { name: '聖杯', reason: 'trend', desc: 'Linda Raschke 的聖杯：ADX 曾在 30 以上的強趨勢中，第一次拉回碰到 20 均線，收盤重新站回趨勢方向' }
+    grail: { name: '聖杯', reason: 'trend', desc: 'Linda Raschke 的聖杯：ADX 曾在 30 以上的強趨勢中，第一次拉回碰到 20 均線，收盤重新站回趨勢方向' },
+    squeeze: { name: '收斂突破', reason: 'breakout', desc: 'Minervini 波動收斂（VCP）的做法：布林通道寬度縮到近 120 根最窄附近，接著收盤突破前 20 根高點（跌破低點），成交量 1.5 倍以上' },
+    hammer: { name: '力竭錘子', reason: 'dip', desc: 'Stockbee 力竭錘子：12 根內急跌 3 ATR 以上，這根跌破前 20 根低點又收回、下影線佔一半以上、收在上方、爆量 2 倍（做空反過來），停損放在這根低點外' }
   };
   const TREND = { breakout: 1, pullback: 1, grail: 1 };
   const TGT = 4;
@@ -92,7 +94,13 @@ const Team = (() => {
     const n = k.length;
     const c = k.map((x) => x.c);
     const dm = adx(k, 14);
-    const ind = { c, e20: ema(c, 20), e50: ema(c, 50), e288: ema(c, 288), rsi: rsi(c, 14), atr: atr(k, 14), adx: dm.adx, pdi: dm.pdi, mdi: dm.mdi, hh: new Array(n).fill(null), ll: new Array(n).fill(null), vavg: new Array(n).fill(null) };
+    const ind = { c, e20: ema(c, 20), e50: ema(c, 50), e288: ema(c, 288), rsi: rsi(c, 14), atr: atr(k, 14), adx: dm.adx, pdi: dm.pdi, mdi: dm.mdi, hh: new Array(n).fill(null), ll: new Array(n).fill(null), vavg: new Array(n).fill(null), bw: new Array(n).fill(null) };
+    let bs = 0, bq = 0;
+    for (let i = 0; i < n; i++) {
+      bs += c[i]; bq += c[i] * c[i];
+      if (i >= 20) { bs -= c[i - 20]; bq -= c[i - 20] * c[i - 20]; }
+      if (i >= 19) { const m = bs / 20; const sd = Math.sqrt(Math.max(0, bq / 20 - m * m)); ind.bw[i] = m > 0 ? (4 * sd) / m : null; }
+    }
     for (let i = 20; i < n; i++) {
       let hh = -Infinity, ll = Infinity, vs = 0;
       for (let j = i - 20; j < i; j++) { if (k[j].h > hh) hh = k[j].h; if (k[j].l < ll) ll = k[j].l; vs += k[j].v; }
@@ -138,6 +146,27 @@ const Team = (() => {
     return null;
   }
 
+  function squeezed(ind, i) {
+    const bw = ind.bw;
+    if (i < 122 || bw[i - 1] == null) return false;
+    let lo = Infinity;
+    for (let j = i - 121; j <= i - 2; j++) if (bw[j] != null && bw[j] < lo) lo = bw[j];
+    return isFinite(lo) && bw[i - 1] <= lo * 1.1;
+  }
+
+  function hammerAt(ind, k, i, volx) {
+    const a = ind.atr[i], b = k[i];
+    const rg = b.h - b.l;
+    if (a == null || !(rg > 0) || volx < 2 || i < 13) return null;
+    const body = Math.abs(b.c - b.o);
+    let hi = -Infinity, lo = Infinity;
+    for (let j = i - 12; j < i; j++) { if (k[j].h > hi) hi = k[j].h; if (k[j].l < lo) lo = k[j].l; }
+    const lw = Math.min(b.o, b.c) - b.l, uw = b.h - Math.max(b.o, b.c);
+    if (hi - b.l >= 3 * a && b.l < ind.ll[i] && b.c > ind.ll[i] && lw >= 0.5 * rg && lw >= 2 * body && (b.c - b.l) / rg >= 0.6) return { type: 'hammer', side: 'long', volx, stopRef: b.l };
+    if (b.h - lo >= 3 * a && b.h > ind.hh[i] && b.c < ind.hh[i] && uw >= 0.5 * rg && uw >= 2 * body && (b.h - b.c) / rg >= 0.6) return { type: 'hammer', side: 'short', volx, stopRef: b.h };
+    return null;
+  }
+
   function detect(ind, k, i) {
     if (i < 60 || i >= k.length) return [];
     const b = k[i];
@@ -147,6 +176,9 @@ const Team = (() => {
     const volx = vavg[i] > 0 ? b.v / vavg[i] : 0;
     const out = [];
     const longs = [], shorts = [];
+    const sq = (b.c > hh[i] || b.c < ll[i]) && volx >= 1.5 && squeezed(ind, i);
+    if (sq && b.c > hh[i] && b.c > e50[i] && green) longs.push('squeeze');
+    if (sq && b.c < ll[i] && b.c < e50[i] && red) shorts.push('squeeze');
     if (b.c > hh[i] && volx >= 1.8 && b.c > e50[i] && green) longs.push('breakout');
     if (b.c < ll[i] && volx >= 1.8 && b.c < e50[i] && red) shorts.push('breakout');
     const ax = ind.adx[i];
@@ -163,9 +195,12 @@ const Team = (() => {
     if (chop) { for (const L of [longs, shorts]) for (let j = L.length - 1; j >= 0; j--) if (TREND[L[j]]) L.splice(j, 1); }
     const f = fibAt(ind, k, i);
     const fl = f && f.side === 'long', fs = f && f.side === 'short';
+    const hm = hammerAt(ind, k, i, volx);
     if (fl) out.push({ type: 'fib', side: 'long', volx, stopRef: f.stopRef });
+    else if (hm && hm.side === 'long') out.push(hm);
     else if (longs.length) out.push({ type: longs[0], side: 'long', volx });
     if (fs) out.push({ type: 'fib', side: 'short', volx, stopRef: f.stopRef });
+    else if (hm && hm.side === 'short') out.push(hm);
     else if (shorts.length) out.push({ type: shorts[0], side: 'short', volx });
     return out;
   }
@@ -205,25 +240,30 @@ const Team = (() => {
     const long = side === 'long';
     const end = i + HOLD;
     if (end >= k.length && !partial) return null;
-    let stop = p.stop, fav = 0;
+    let stop = p.stop, fav = 0, up = 0, dn = 0;
     const ext = [];
+    const ex = (o) => Object.assign(o, { mfe: up / p.dist, mae: dn / p.dist });
     for (let j = Math.max(0, i - TRAIL_N + 1); j <= i; j++) ext.push(long ? k[j].l : k[j].h);
     for (let j = i + 1; j <= Math.min(end, k.length - 1); j++) {
       const b = k[j];
       const hitS = long ? b.l <= stop : b.h >= stop;
       const hitT = long ? b.h >= p.target : b.l <= p.target;
       if (hitS) {
+        dn = Math.max(dn, long ? p.entry - stop : stop - p.entry);
+        if (!hitT) up = Math.max(up, Math.min(long ? b.h - p.entry : p.entry - b.l, Math.abs(p.target - p.entry)));
         const r = ((stop - p.entry) / p.dist) * (long ? 1 : -1) - rCost(p);
-        return { r, bars: j - i, how: stop === p.stop ? 'stop' : r > 0.05 ? 'trail' : 'be' };
+        return ex({ r, bars: j - i, how: stop === p.stop ? 'stop' : r > 0.05 ? 'trail' : 'be' });
       }
-      if (hitT) return { r: Math.abs(p.target - p.entry) / p.dist - rCost(p), bars: j - i, how: 'target' };
+      if (hitT) { up = Math.abs(p.target - p.entry); dn = Math.max(dn, long ? p.entry - b.l : b.h - p.entry); return ex({ r: Math.abs(p.target - p.entry) / p.dist - rCost(p), bars: j - i, how: 'target' }); }
       fav = Math.max(fav, long ? b.h - p.entry : p.entry - b.l);
+      up = Math.max(up, long ? b.h - p.entry : p.entry - b.l);
+      dn = Math.max(dn, long ? p.entry - b.l : b.h - p.entry);
       ext.push(long ? b.l : b.h);
       stop = trailStop(p, long, stop, fav, ext);
     }
     if (end >= k.length) return null;
     const exit = k[end].c;
-    return { r: ((exit - p.entry) / p.dist) * (long ? 1 : -1) - rCost(p), bars: HOLD, how: 'time' };
+    return ex({ r: ((exit - p.entry) / p.dist) * (long ? 1 : -1) - rCost(p), bars: HOLD, how: 'time' });
   }
 
   function backtest(k) {
@@ -408,6 +448,6 @@ const Team = (() => {
     return Math.floor(amt * 100) / 100;
   }
 
-  return { TREND, TGT, BE_R, TRAIL_R, TRAIL_N, beStop, trailStop, adx, swing, fibLevels, fibAt, TYPES, KEYS, HOLD, FEE, rng, ema, rsi, atr, prepare, detect, plan, simulate, backtest, stats, monteCarlo, grade, evaluate, ratios, replay, regime, latest, riskSize, rCost, roomR };
+  return { squeezed, hammerAt, TREND, TGT, BE_R, TRAIL_R, TRAIL_N, beStop, trailStop, adx, swing, fibLevels, fibAt, TYPES, KEYS, HOLD, FEE, rng, ema, rsi, atr, prepare, detect, plan, simulate, backtest, stats, monteCarlo, grade, evaluate, ratios, replay, regime, latest, riskSize, rCost, roomR };
 })();
 if (typeof module !== 'undefined') module.exports = Team;
