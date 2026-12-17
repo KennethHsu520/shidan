@@ -24,7 +24,7 @@ def klines(sym, iv, limit, end):
         t = last - i * span
         pts = [price(sym, t + j * span / 6) for j in range(7)]
         o, c = pts[0], pts[-1]
-        out.append([t, str(o), str(max(pts) * 1.0005), str(min(pts) * 0.9995), str(c), str((1 + h(t // 60000)) * 2e5 * mins / c), t + span - 1, '0', 0, '0', '0', '0'])
+        out.append([t, str(o), str(max(pts) * 1.004), str(min(pts) * 0.996), str(c), str((1 + h(t // 60000)) * 2e5 * mins / c), t + span - 1, '0', 0, '0', '0', '0'])
     return out
 
 FAKE_WS = r"""

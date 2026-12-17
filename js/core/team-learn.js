@@ -243,6 +243,7 @@ const TeamLearn = (() => {
         const key = s.type + ':' + s.side;
         if (busy[key] && i <= busy[key]) continue;
         const p = T.plan(ind, k, i, s.side, s.stopRef);
+        if (!T.costOk(p)) continue;
         const res = T.simulate(k, i, p, s.side);
         if (!res) continue;
         out.push({ key, r: res.r, t0: k[i].t, d: p.dist / p.entry, mfe: res.mfe, mae: res.mae, t: k[i].t + (res.bars + 1) * 300000, f: features(ind, k, i, s.side, dirAt ? dirAt(k[i].t) : 'flat', s.volx, extFn ? extFn(k[i].t, ind.c[i]) : null, p) });
@@ -290,6 +291,7 @@ const TeamLearn = (() => {
   }
 
   const RULE_T = 2;
+  const RULE_GAP = 0.1;
   function tStat(c) {
     if (!c || !(c.n > 0)) return 0;
     const avg = c.s / c.n;
@@ -310,8 +312,10 @@ const TeamLearn = (() => {
       const [key, fv] = ck.split('|');
       const [fk, val] = fv.split(':');
       if (SHADOW_MIN[fk] && c.n < SHADOW_MIN[fk]) continue;
-      if (avg < -0.1 && t <= -RULE_T) out.push({ kind: 'avoid', key, fk, val, n: c.n, live: c.live, avg, t });
-      else if (avg > 0.25 && t >= RULE_T) out.push({ kind: 'prefer', key, fk, val, n: c.n, live: c.live, avg, t });
+      const a = kb.key[key];
+      const base = a && a.n > 0 ? a.s / a.n : 0;
+      if (avg < -0.1 && t <= -RULE_T && avg <= base - RULE_GAP) out.push({ kind: 'avoid', key, fk, val, n: c.n, live: c.live, avg, t, base });
+      else if (avg > 0.15 && t >= RULE_T && avg >= base + RULE_GAP) out.push({ kind: 'prefer', key, fk, val, n: c.n, live: c.live, avg, t, base });
     }
     out.sort((a, b) => (a.kind === b.kind ? (a.kind === 'avoid' ? a.avg - b.avg : b.avg - a.avg) : a.kind === 'avoid' ? -1 : 1));
     return out;
@@ -327,10 +331,11 @@ const TeamLearn = (() => {
     const h = hits(rs, key, f);
     const avoid = h.filter((r) => r.kind === 'avoid');
     const prefer = h.filter((r) => r.kind === 'prefer');
-    let go = e.est >= lim && !avoid.length && !(replay && replay.avgR < -0.3);
+    const pick = prefer.length > 0 && e.est >= 0 && e.est < lim;
+    let go = (e.est >= lim || pick) && !avoid.length && !(replay && replay.avgR < -0.3);
     let why;
     if (avoid.length) why = '守則避開：' + avoid.map(label).join('、');
-    else if (e.est < lim) why = '同類的單預估只有 ' + fmtR(e.est) + '，不夠好';
+    else if (e.est < lim && !pick) why = '同類的單預估只有 ' + fmtR(e.est) + '，不夠好';
     else if (replay && replay.avgR < -0.3) why = '時光機重播結果太差（' + fmtR(replay.avgR) + '）';
     else why = '同類的單預估 ' + fmtR(e.est) + (prefer.length ? '，符合偏好：' + prefer.slice(0, 2).map(label).join('、') + (prefer.length > 2 ? ' 等 ' + prefer.length + ' 條' : '') : '');
     return { go, est: e.est, why, avoid, prefer, parts: e.parts };
@@ -407,6 +412,6 @@ const TeamLearn = (() => {
     }
     return { n, hit, rate: n ? hit / n : null };
   }
-  return { rsState, SHADOW_MIN, tStat, RULE_T, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
+  return { RULE_GAP, rsState, SHADOW_MIN, tStat, RULE_T, momT, momAt, fundZ, volHot, crowdState, LIQ_BIG, LIQ_MID, liqAt, liqTier, EVWIN, derivState, newsSame, newsHits, NAMES, newsScore, newsCoins, newsMood, FEATS, W_LIVE, regimeSeries, session, features, samplesFrom, build, estimate, rules, hits, decide, label, sizing, teamDD, teamRet, accuracy, fmtR };
 })();
 if (typeof module !== 'undefined') module.exports.Learn = TeamLearn;

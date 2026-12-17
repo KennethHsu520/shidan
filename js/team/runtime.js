@@ -226,8 +226,23 @@ function addSignal(sym, s, k, mixed) {
     sig.explore = true;
     return teamTrade(sig, 'auto', true) ? sigDone(sig) : sigSkip(sig, sig.bcat || 'other', sig.block || '沒有成交');
   }
-  if (ex.open < 2 && !(dec.avoid && dec.avoid.length) && dec.est != null && dec.est > -0.15 && Math.random() < 0.2) { sig.explore = true; if (teamTrade(sig, 'auto', true)) return sigDone(sig); }
+  if (ex.open < 2 && exploreWorthy(sig)) { sig.explore = true; if (teamTrade(sig, 'auto', true)) return sigDone(sig); }
   return sigSkip(sig, decCat(dec), dec.why);
+}
+const EXPLORE_MIN_EST = 0;
+function exploreWorthy(sig) {
+  const dec = sig.dec;
+  if (!dec || (dec.avoid && dec.avoid.length) || dec.est == null || dec.est < EXPLORE_MIN_EST) return false;
+  return !(sig.replay && sig.replay.avgR < 0);
+}
+const TREND_T = { breakout: 1, pullback: 1, grail: 1, squeeze: 1, fib: 1 };
+function regimeBlock(sig) {
+  if (!TREND_T[sig.type] || !sig.f) return null;
+  const long = sig.side === 'long';
+  if (sig.f.align === 'against') return '順勢訊號逆著比特幣 1 小時大方向，不做';
+  if (long && sig.f.reg === 'off') return '市場體質不到 40 分（偏空），順勢買漲先不做';
+  if (!long && sig.f.reg === 'on') return '市場體質 65 分以上（偏多），順勢買跌先不做';
+  return null;
 }
 function decCat(dec) { return dec.avoid && dec.avoid.length ? 'avoid' : dec.est != null && dec.est < (TS.tune ? TS.tune.est : 0.1) ? 'est' : 'replay'; }
 const FLIP_MIN = 15 * 60000;
@@ -256,6 +271,7 @@ function teamTrade(sig, mode, explore) {
   if (sst === 'bench') return no('bench', '「' + stratName(skey) + '」實戰成績太差已淘汰，等影子單證明恢復');
   if (!deleg && dayTrades() >= STRAT.dayN) return no('daycap', '24 小時內團隊已經開了 ' + STRAT.dayN + ' 筆，先休息，避免過度交易');
   if (sig.side === 'short' && !E.canShort(state)) return no('short', '買跌還沒解鎖（第 5 關過關才能做）');
+  if (!deleg) { const rb = regimeBlock(sig); if (rb) return no('regime', rb); }
   if (CLK == null && S.mode === 'live' && !(S.prices[sig.sym] > 0)) return no('data', '沒有 ' + sig.sym + ' 的即時報價，資料有問題先不進場');
   const px = S.prices[sig.sym] || sig.plan.entry;
   const long = sig.side === 'long';
@@ -325,10 +341,11 @@ function teamTrade(sig, mode, explore) {
   return true;
 }
 const TEAM_MAX_LEV = 5;
+const TEAM_MIN_LEV = 2;
 function teamLev(riskUsd, distPct, room, side) {
-  if (!(distPct > 0) || !(riskUsd > 0) || !(room > 0)) return { lev: 1, amount: 0 };
+  if (!(distPct > 0) || !(riskUsd > 0) || !(room > 0)) return { lev: TEAM_MIN_LEV, amount: 0 };
   const notional = riskUsd / distPct;
-  let lev = 1;
+  let lev = TEAM_MIN_LEV;
   while (lev < TEAM_MAX_LEV && notional / lev > room) lev++;
   while (lev > 1 && distPct >= (1 / lev - E.MMR) * 0.6) lev--;
   const amount = Math.floor(Math.min(notional / lev, room, E.maxAmount(room, lev, side)) * 100) / 100;
@@ -336,7 +353,7 @@ function teamLev(riskUsd, distPct, room, side) {
 }
 function exploreWhy(sig) {
   const ex = exploreState();
-  return (ex.on ? '試單期（已完成 ' + ex.done + ' / ' + EXPLORE_N + ' 筆）：先小量什麼訊號都做，累積經驗' : '探索：這類的單還沒把握，小量做來驗證') + (sig.dec && sig.dec.est != null ? '。目前預估 ' + L.fmtR(sig.dec.est) : '');
+  return (ex.on ? '試單期（已完成 ' + ex.done + ' / ' + EXPLORE_N + ' 筆）：先小量什麼訊號都做，累積經驗' : '探索：沒有碰到避開守則、預估不賠錢的單，小量做來驗證') + (sig.dec && sig.dec.est != null ? '。目前預估 ' + L.fmtR(sig.dec.est) : '');
 }
 function learnFromClosed() {
   let changed = false;

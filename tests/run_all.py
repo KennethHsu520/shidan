@@ -209,9 +209,48 @@ def team_tests(port):
       TS.journal.splice(nj);
       return out;
     }''')
+    q = pg.evaluate('''() => {
+      const out = {};
+      out.fee = Team.FEE;
+      out.cost = [Team.costOk({ entry: 100, dist: 0.5 }), Team.costOk({ entry: 100, dist: 1 })];
+      const kb = { key: {}, cell: {} };
+      const put = (o, rs) => { for (const r of rs) { o.n++; o.s += r; o.ss += r * r; o.w2 += 1; } return o; };
+      const z = () => ({ n: 0, s: 0, ss: 0, w2: 0, live: 0, liveS: 0 });
+      const wav = (m, n) => Array.from({ length: n }, (_, i) => m + (i % 2 ? 0.6 : -0.6));
+      kb.key['fib:long'] = put(z(), wav(-0.3, 400));
+      kb.cell['fib:long|vol:low'] = put(z(), wav(-0.35, 200));
+      kb.cell['fib:long|vol:high'] = put(z(), wav(-0.7, 100));
+      kb.cell['fib:long|rsi:low'] = put(z(), wav(0.3, 100));
+      const rs = L.rules(kb);
+      out.rules = rs.map((r) => r.kind + ':' + r.fk + ':' + r.val).sort();
+      const pr = rs.filter((r) => r.kind === 'prefer');
+      out.pick = L.decide({ key: { 'x:long': put(z(), wav(0.05, 50)) }, cell: {} }, [{ kind: 'prefer', key: 'x:long', fk: 'rsi', val: 'low', avg: 0.3 }], 'x:long', { rsi: 'low' }, null, 0.1).go;
+      out.noPick = L.decide({ key: { 'x:long': put(z(), wav(0.05, 50)) }, cell: {} }, [], 'x:long', { rsi: 'low' }, null, 0.1).go;
+      const sg = (type, side, f) => ({ type, side, f });
+      out.reg = [regimeBlock(sg('pullback', 'long', { reg: 'off', align: 'flat' })), regimeBlock(sg('pullback', 'short', { reg: 'off', align: 'flat' })), regimeBlock(sg('breakout', 'short', { reg: 'on', align: 'flat' })), regimeBlock(sg('fib', 'long', { reg: 'mid', align: 'against' })), regimeBlock(sg('reversal', 'long', { reg: 'off', align: 'against' })), regimeBlock(sg('hammer', 'short', { reg: 'on', align: 'against' }))].map((x) => !!x);
+      out.ex = [exploreWorthy({ dec: { est: 0.02, avoid: [] }, replay: { avgR: 0.1 } }), exploreWorthy({ dec: { est: -0.05, avoid: [] } }), exploreWorthy({ dec: { est: 0.2, avoid: [{}] } }), exploreWorthy({ dec: { est: 0.2, avoid: [] }, replay: { avgR: -0.1 } })];
+      const keep = TS.shadows; TS.shadows = [];
+      const now = Date.now(); const rnd = Math.random; Math.random = () => 0.99;
+      const pl = { entry: 100, stop: 99, target: 104, dist: 1 };
+      for (let i = 0; i < 100; i++) shadowAdd({ id: 'cap' + i, sym: 'ETH', type: 'fib', side: 'long', barT: now - i * 1000, plan: pl, f: {}, dec: { go: false } }, 'avoid', 'x');
+      shadowAdd({ id: 'capR', sym: 'ETH', type: 'fib', side: 'long', barT: now, plan: pl, f: {}, dec: { go: false } }, 'regime', 'x');
+      Math.random = rnd;
+      out.cap = [TS.shadows.filter((x) => x.cat === 'avoid').length, TS.shadows.filter((x) => x.cat === 'regime').length];
+      TS.shadows = [];
+      for (let i = 0; i < SH_MAX; i++) TS.shadows.push({ id: 'old' + i, sym: 'ETH', type: 'fib', side: 'long', barT: now - 86400000 + i, plan: pl, f: {}, cat: 'est', r: i < 10 ? null : -1 });
+      shadowAdd({ id: 'new1', sym: 'ETH', type: 'fib', side: 'long', barT: now, plan: pl, f: {}, dec: { go: false } }, 'est', 'x');
+      out.trim = [TS.shadows.length, TS.shadows.filter((x) => x.r == null).length, TS.shadows.some((x) => x.id === 'new1')];
+      TS.shadows = keep;
+      return out;
+    }''')
+    check('團隊：時光機和影子單手續費用合約 0.06%（含滑價），停損太近、手續費超過 0.15R 的訊號不做', q['fee'] == 0.0006 and q['cost'] == [False, True], q)
+    check('團隊：守則要比同策略平均差（好）0.1R 以上才成立，偏好守則可以讓預估 0 以上的單成交', q['rules'] == ['avoid:vol:high', 'prefer:rsi:low'] and q['pick'] and not q['noPick'], q)
+    check('團隊：順勢訊號不逆市場體質和比特幣大方向，反彈類不受限', q['reg'] == [True, False, True, True, False, False], q['reg'])
+    check('團隊：試單只挑沒碰避開守則、預估和重播都不賠的訊號', q['ex'] == [True, False, False, False], q['ex'])
+    check('團隊：影子單同類每小時最多約 40 筆、滿了先丟已有結果的（避免只留下很快停損的單）', q['cap'] == [40, 1] and q['trim'] == [1500, 11, True], q)
     check('團隊：影子單結果和時光機一致', r['shadow'][0] > 0 and r['shadow'][0] == r['shadow'][1], r['shadow'])
     lv = r['lev']
-    check('團隊：槓桿只用剛好放得下的倍數、最多 5 倍', lv[0]['lev'] == 2 and lv[1]['lev'] == 5 and lv[2]['lev'] == 5 and lv[2]['amount'] <= 100 and lv[3]['lev'] == 1, lv)
+    check('團隊：一律用合約（至少 2 倍、手續費 0.05%），只用剛好放得下的倍數、最多 5 倍', lv[0]['lev'] == 2 and lv[1]['lev'] == 5 and lv[2]['lev'] == 5 and lv[2]['amount'] <= 100 and lv[3]['lev'] == 2, lv)
     check('團隊：反方審查會依影子單自動放寬', r['con'] == 4, r['con'])
     check('團隊：防守規則照常擋下', bool(r['halt']), r['halt'])
     d = r['dec']

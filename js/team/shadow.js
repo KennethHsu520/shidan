@@ -1,9 +1,11 @@
 const SHKEY = 'gaoqian.shadow';
-const SH_MAX = 500;
+const SH_MAX = 1500;
+const SH_HOUR = 40;
+const SH_THIN = 0.25;
 const FEED_MAX = 300;
 const PRACTICE_GAP = 2 * 3600000;
-const VETO = { mixed: '方向打架', est: '預估不夠好', avoid: '符合避開守則', replay: '重播結果太差', con: '反方審查', brain: '大方向、新聞或數據公布', guard: '防守規則', shock: '比特幣急動', small: '小幣只做 A、B 級', cap: '風險上限', chase: '價格跑掉不追', budget: '團隊額度', short: '買跌還沒解鎖', deleg: '讓給你的委託', off: '自己找單關閉', size: '金額太小', busy: '試單名額已滿', data: '資料有問題', bench: '策略淘汰', daycap: '每日筆數上限', other: '其他' };
-const VETO_WHO = { mixed: '機會獵人', est: '機會獵人', avoid: '團隊守則', replay: '時光機', con: '反方審查', brain: '市場總監', guard: '風控長', shock: '風控長', small: '風控長', cap: '風控長', budget: '風控長', chase: '交易員', short: '交易員', deleg: '交易員', off: '交易員', size: '交易員', busy: '交易員', data: '資料查核員', bench: '策略評審', daycap: '風控長', other: '交易員' };
+const VETO = { mixed: '方向打架', est: '預估不夠好', avoid: '符合避開守則', regime: '逆市場方向', replay: '重播結果太差', con: '反方審查', brain: '大方向、新聞或數據公布', guard: '防守規則', shock: '比特幣急動', small: '小幣只做 A、B 級', cap: '風險上限', chase: '價格跑掉不追', budget: '團隊額度', short: '買跌還沒解鎖', deleg: '讓給你的委託', off: '自己找單關閉', size: '金額太小', busy: '試單名額已滿', data: '資料有問題', bench: '策略淘汰', daycap: '每日筆數上限', other: '其他' };
+const VETO_WHO = { mixed: '機會獵人', est: '機會獵人', avoid: '團隊守則', regime: '市場總監', replay: '時光機', con: '反方審查', brain: '市場總監', guard: '風控長', shock: '風控長', small: '風控長', cap: '風控長', budget: '風控長', chase: '交易員', short: '交易員', deleg: '交易員', off: '交易員', size: '交易員', busy: '交易員', data: '資料查核員', bench: '策略評審', daycap: '風控長', other: '交易員' };
 function cleanF(f) {
   if (!f || typeof f !== 'object') return null;
   return Object.fromEntries(Object.keys(L.FEATS).filter((k) => typeof f[k] === 'string' && L.FEATS[k][f[k]]).map((k) => [k, f[k]]));
@@ -20,7 +22,10 @@ function saveShadow() {
   if (SY.applying) return;
   const put = () => localStorage.setItem(SHKEY, JSON.stringify({ v: 1, s: TS.shadows || [], feed: TS.feed || [] }));
   try { put(); } catch (e) {
-    TS.shadows = (TS.shadows || []).slice(-200);
+    const A = TS.shadows || [];
+    const open = A.filter((x) => x.r == null);
+    const done = A.filter((x) => x.r != null).slice(-300);
+    TS.shadows = done.concat(open).sort((a, b) => a.barT - b.barT);
     try { put(); } catch (e2) { return; }
   }
 }
@@ -60,8 +65,21 @@ function shadowAdd(sig, cat, why) {
   if (cat === 'held' || !sig.plan || !(sig.plan.dist > 0)) return;
   const S0 = TS.shadows || (TS.shadows = []);
   if (S0.some((x) => x.id === sig.id)) return;
+  const hr = sig.barT - 3600000;
+  let same = 0;
+  for (let i = S0.length - 1; i >= 0 && same < SH_HOUR; i--) { if (S0[i].barT < hr) break; if (S0[i].cat === cat) same++; }
+  if (same >= SH_HOUR && Math.random() >= SH_THIN) return;
   S0.push({ id: sig.id, sym: sig.sym, type: sig.type, side: sig.side, barT: sig.barT, plan: { entry: sig.plan.entry, stop: sig.plan.stop, target: sig.plan.target, dist: sig.plan.dist }, f: cleanF(sig.f), est: sig.dec && finN(sig.dec.est) ? +sig.dec.est.toFixed(3) : null, grade: sig.grade || null, go: !!(sig.dec && sig.dec.go), cat, why: String(why || '').slice(0, 220), r: null, how: null, t1: null });
-  if (S0.length > SH_MAX) S0.splice(0, S0.length - SH_MAX);
+  if (S0.length > SH_MAX) shadowTrim(S0);
+}
+function shadowTrim(S0) {
+  let over = S0.length - SH_MAX;
+  const drop = new Set();
+  for (let i = 0; i < S0.length && over > 0; i++) if (S0[i].r != null) { drop.add(i); over--; }
+  for (let i = 0; i < S0.length && over > 0; i++) if (!drop.has(i)) { drop.add(i); over--; }
+  const keep = S0.filter((x, i) => !drop.has(i));
+  S0.length = 0;
+  for (const x of keep) S0.push(x);
 }
 function shadowResolve() {
   if (CLK != null || !TS.shadows || !TS.shadows.length) return 0;

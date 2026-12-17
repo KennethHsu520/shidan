@@ -70,7 +70,13 @@ const PERF = () => {
   const sh = {};
   for (const x of (TS.shadows || []).filter((x) => x.r != null)) (sh[x.cat] = sh[x.cat] || []).push(x);
   const R = TS.rules || [];
+  const grp = (f) => { const o = {}; for (const j of C) { const k = f(j); if (k != null) (o[k] = o[k] || []).push(j); } return Object.fromEntries(Object.keys(o).map((k) => [k, agg(o[k])])); };
+  const cost = (j) => (j.plan && j.plan.e > 0 && j.plan.sl > 0 && j.plan.e !== j.plan.sl ? (2 * Team.FEE * j.plan.e) / Math.abs(j.plan.e - j.plan.sl) : null);
+  const mean = (A) => (A.length ? +(A.reduce((a, x) => a + x, 0) / A.length).toFixed(3) : null);
   return {
+    side: grp((j) => j.side), exit: grp((j) => j.exit || 'na'), reg: grp((j) => (j.f && j.f.reg) || 'na'), align: grp((j) => (j.f && j.f.align) || 'na'), mode: grp((j) => (j.explore ? 'explore' : j.practice ? 'practice' : 'go')),
+    costR: mean(C.map(cost).filter((x) => x != null)), mfe: mean(C.filter((j) => j.mfe != null).map((j) => j.mfe)), mae: mean(C.filter((j) => j.mae != null).map((j) => j.mae)),
+    shOpen: (TS.shadows || []).filter((x) => x.r == null).length,
     all: agg(C), last50: agg(C.slice(-50)), practice: agg(C.filter((j) => j.practice)), explore: agg(C.filter((j) => j.explore)),
     strat: Object.fromEntries(Object.keys(by).map((k) => [k, agg(by[k])])),
     shadow: Object.fromEntries(Object.keys(sh).map((k) => [k, agg(sh[k])])),

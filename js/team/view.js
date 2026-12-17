@@ -56,7 +56,7 @@ function viewTeam() {
     ['AI 交易團隊：否決紀錄、影子單', '沒做的訊號都記下原因，在背後照出場計畫跑完，檢查每一關是不是擋太多，結果也算進經驗'],
     ['AI 交易團隊：團隊動態', '每個角色做了什麼都記在同一條時間軸'],
     ['冷場練習單', '團隊 2 小時沒進場，就用最小風險做一筆 B 級以上的訊號，不算進成績'],
-    ['自動化：槓桿', '團隊用剛好放得下的槓桿，最多 5 倍；每筆最多賠多少由停損決定，不會因為槓桿變大'],
+    ['自動化：槓桿', '團隊一律用合約（至少 2 倍，手續費 0.05%，現貨要 0.1%），用剛好放得下的槓桿，最多 5 倍；每筆最多賠多少由停損決定，不會因為槓桿變大'],
     ['自動化：關卡自動調整', '每小時看影子單，反方審查和預估門檻在安全範圍內放寬或收緊，記進團隊動態'],
     ['自動化：資料出錯暫停', '持倉沒有報價、或某個幣沒有即時價格時，團隊先不進場'],
     ['2026-12 新增：策略淘汰制', '每種訊號看最近 20 筆實戰：賺的加權、賠的減半、賠太多就淘汰停用；淘汰後影子單證明恢復才回歸'],
@@ -66,6 +66,10 @@ function viewTeam() {
     ['2026-12 新增：每日筆數上限', '參考 Coinbase 2026 年 11 月推出的 AI 交易代理限制：團隊 24 小時最多開 16 筆，避免過度交易'],
     ['2026-12 新增：守則要統計站得住', '同時檢查幾百種條件，難免有幾個只是巧合；現在避開和偏好都要 t 值絕對值 2 以上才成立，策略淘汰也要 t 值 −1.5 以下，避免把運氣差的策略誤殺'],
     ['2026-12 新增：手機和雲端紀錄合併', '雲端值班時的團隊動態和影子單會同步回手機，兩邊學到的經驗一致'],
+    ['2026-12-17 檢討：手續費吃掉獲利', '300 筆實戰平均 −0.21R，買漲用現貨手續費多一倍；現在一律用合約，停損太近、來回手續費超過 0.15R 的訊號直接不做'],
+    ['2026-12-17 檢討：影子單偏差', '影子單太多被擠掉，只剩很快停損的單，讓團隊誤以為什麼都該避開；現在同類每小時最多記約 40 筆、先丟已有結果的'],
+    ['2026-12-17 檢討：守則和試單', '守則改成要比同策略平均差（好）0.1R 以上才成立；試單不再隨機抽，只做沒碰避開守則、預估不賠的訊號'],
+    ['2026-12-17 新增：順勢不逆市場', '突破、拉回、聖杯、收斂突破、0.618 回檔不逆比特幣 1 小時方向，市場體質不到 40 分不做買漲、65 分以上不做買跌；反彈類不受限，被擋的單照記影子單驗證'],
     ['2026-12 新增：期貨資料備援', '幣安期貨連不上時（雲端團隊的美國主機會被擋），資金費率、未平倉、大戶多空比、爆倉改讀 Gate.io 公開資料']
   ].map((x) => '<div class="row"><div class="row-main"><div><b>' + x[0] + '</b><div class="sub">' + x[1] + '</div></div></div></div>').join('') + '</div><p class="say">防守規則一定遵守；其他條件都交給團隊自己學：在加密貨幣有效就變成偏好，沒效就變成避開。</p></section>';
   const fgNow = MD.fg.length ? MD.fg[MD.fg.length - 1].v : null;
@@ -103,7 +107,7 @@ function viewTeam() {
     '<section><h3>判斷準確率</h3><div class="acc"><div><label>最近 20 筆</label>' + accCell(acc.recent) + '</div><div><label>再之前 20 筆</label>' + accCell(acc.before) + '</div><div><label>全部</label>' + accCell(acc.all) + '</div></div>' + (acc.recent.n && acc.before.n ? '<p class="say">' + (acc.recent.avg > acc.before.avg ? '最近比之前做得好，學到的守則有效。' : acc.recent.avg < acc.before.avg ? '最近比之前差，團隊會自動減碼，並繼續修正守則。' : '跟之前差不多。') + '</p>' : '') + '</section>' +
     '<section><h3>訊號獵人　前 ' + S.coins.length + ' 大幣</h3>' + (sigs.length ? '<div class="list">' + sigs.map(sigRow).join('') + '</div>' : '<div class="empty">目前沒有值得做的訊號。團隊每分鐘掃描一次' + (TS.cGrade ? '；另有 ' + TS.cGrade + ' 個訊號被團隊判斷為不值得做。' : '。') + '</div>') + '<div class="sub" style="margin-top:8px">右邊是團隊依照回測和自己的實戰紀錄，預估這筆平均能賺幾 R。大於 ' + L.fmtR(TS.tune ? TS.tune.est : 0.1) + ' 才會做（門檻會依否決紀錄自動調整）。</div></section>' + vetoHTML() +
     '<section><h3>團隊筆記</h3>' + (J.length ? '<div class="list">' + journalRows(TS.journal) + '</div>' : '<div class="empty">還沒有紀錄。團隊每做一筆，就會在這裡寫下為什麼做、結果對還是錯，以及學到什麼。</div>') + '</section>' +
-    '<section><h3>團隊守則</h3>' + (avoid.length || prefer.length ? (avoid.length ? '<h4 class="rh">避開</h4><div class="list">' + ruleRows(avoid) + '</div>' : '') + (prefer.length ? '<h4 class="rh">偏好</h4><div class="list">' + ruleRows(prefer) + '</div>' : '') : '<div class="empty">' + (TS.kb ? '目前沒有明顯該避開或偏好的情況。' : '時光機讀完資料後會先從歷史訂出守則，之後每做一筆就修正一次。') + '</div>') + '<div class="sub" style="margin-top:8px">守則從回測和團隊自己的實戰紀錄算出來，實戰的一筆算三份樣本。至少 15 份樣本，而且統計上站得住（t 值絕對值 2 以上，大約 95% 把握不是運氣）才會訂成守則，避免把巧合當規則。</div></section>' +
+    '<section><h3>團隊守則</h3>' + (avoid.length || prefer.length ? (avoid.length ? '<h4 class="rh">避開</h4><div class="list">' + ruleRows(avoid) + '</div>' : '') + (prefer.length ? '<h4 class="rh">偏好</h4><div class="list">' + ruleRows(prefer) + '</div>' : '') : '<div class="empty">' + (TS.kb ? '目前沒有明顯該避開或偏好的情況。' : '時光機讀完資料後會先從歷史訂出守則，之後每做一筆就修正一次。') + '</div>') + '<div class="sub" style="margin-top:8px">守則從回測和團隊自己的實戰紀錄算出來，實戰的一筆算三份樣本。至少 15 份樣本、統計上站得住（t 值絕對值 2 以上，大約 95% 把握不是運氣），而且比同一種訊號的平均差（或好）0.1R 以上，才會訂成守則，避免把巧合或「這種訊號本來就弱」當規則。</div></section>' +
     '<section><h3>時光機　前 ' + S.coins.length + ' 大幣、過去 14 天</h3>' + (keys.length ? '<div class="list">' + keys.map(keyRow).join('') + '</div><div class="sub" style="margin-top:8px">每種訊號都照同一套規則回測：停損 1R，賺 1R 移到打平，賺 1.5R 後停損跟著最近 6 根移動，停利上限 4R，最多抱 4 小時，已扣手續費。</div>' : '<div class="empty">' + (TS.loading ? '讀取中　' + TS.loaded + ' / ' + TS.total : '等行情連上後開始回測') + '</div>') + '</section>' +
     '<section><h3>風控長　只看你自己的單</h3><div class="list"><div class="row"><div class="row-main"><span>你今天的損益</span><b class="' + cls(rk.sum) + '">' + fPct(rk.sum) + '</b></div></div><div class="row"><div class="row-main"><span>單日虧損上限</span><b>' + (rk.lim * 100).toFixed(0) + '%</b></div></div><div class="row"><div class="row-main"><span>目前連賠</span><b>' + rk.streak + ' 筆</b></div></div></div><p class="say">' + esc(rk.verdict) + '</p></section>' +
     stressHTML() + coachHTML() + dataHTML() + compareHTML() + brainHTML : '') +

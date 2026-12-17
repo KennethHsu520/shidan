@@ -16,7 +16,8 @@ const Team = (() => {
   const KEYS = [];
   for (const t of Object.keys(TYPES)) for (const s of ['long', 'short']) KEYS.push(t + ':' + s);
   const HOLD = 48;
-  const FEE = 0.001;
+  const FEE = 0.0006;
+  const MAX_COST = 0.15;
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -221,6 +222,8 @@ const Team = (() => {
     return (FEE * 2 * p.entry) / p.dist;
   }
 
+  const costOk = (p) => p && p.dist > 0 && rCost(p) <= MAX_COST;
+
   function beStop(p, long) {
     const c = FEE * 2 * p.entry;
     return long ? p.entry + c : p.entry - c;
@@ -277,6 +280,7 @@ const Team = (() => {
         const key = s.type + ':' + s.side;
         if (busy[key] && i <= busy[key]) continue;
         const p = plan(ind, k, i, s.side, s.stopRef);
+        if (!costOk(p)) continue;
         const res = simulate(k, i, p, s.side);
         if (!res) continue;
         out[key].push(res.r);
@@ -418,7 +422,7 @@ const Team = (() => {
     for (let b = Math.max(1, back || 1); b >= 1; b--) {
       const i = k.length - 1 - b;
       if (i < 60) continue;
-      for (const s of detect(ind, k, i)) { const pl = plan(ind, k, i, s.side, s.stopRef); out.push(Object.assign(s, { plan: pl, barT: k[i].t, rsi: ind.rsi[i], f: typeof TeamLearn !== 'undefined' ? TeamLearn.features(ind, k, i, s.side, dir, s.volx, extFn ? extFn(k[i].t) : null, pl) : null })); }
+      for (const s of detect(ind, k, i)) { const pl = plan(ind, k, i, s.side, s.stopRef); if (!costOk(pl)) continue; out.push(Object.assign(s, { plan: pl, barT: k[i].t, rsi: ind.rsi[i], f: typeof TeamLearn !== 'undefined' ? TeamLearn.features(ind, k, i, s.side, dir, s.volx, extFn ? extFn(k[i].t) : null, pl) : null })); }
     }
     return out;
   }
@@ -448,6 +452,6 @@ const Team = (() => {
     return Math.floor(amt * 100) / 100;
   }
 
-  return { squeezed, hammerAt, TREND, TGT, BE_R, TRAIL_R, TRAIL_N, beStop, trailStop, adx, swing, fibLevels, fibAt, TYPES, KEYS, HOLD, FEE, rng, ema, rsi, atr, prepare, detect, plan, simulate, backtest, stats, monteCarlo, grade, evaluate, ratios, replay, regime, latest, riskSize, rCost, roomR };
+  return { MAX_COST, costOk, squeezed, hammerAt, TREND, TGT, BE_R, TRAIL_R, TRAIL_N, beStop, trailStop, adx, swing, fibLevels, fibAt, TYPES, KEYS, HOLD, FEE, rng, ema, rsi, atr, prepare, detect, plan, simulate, backtest, stats, monteCarlo, grade, evaluate, ratios, replay, regime, latest, riskSize, rCost, roomR };
 })();
 if (typeof module !== 'undefined') module.exports = Team;

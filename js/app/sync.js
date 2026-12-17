@@ -70,7 +70,7 @@ function shMerge(a, b) {
   if (!A || !Array.isArray(A.s)) return b;
   const m = new Map();
   for (const x of A.s.concat(B.s)) { if (!x || typeof x.id !== 'string') continue; const o = m.get(x.id); if (!o || (o.r == null && x.r != null)) m.set(x.id, x); }
-  const s = Array.from(m.values()).sort((x, y) => (x.barT || 0) - (y.barT || 0)).slice(-500);
+  const s = Array.from(m.values()).sort((x, y) => (x.barT || 0) - (y.barT || 0)).slice(-1500);
   const f = new Map();
   for (const x of (Array.isArray(A.feed) ? A.feed : []).concat(Array.isArray(B.feed) ? B.feed : [])) if (x && typeof x.t === 'number' && typeof x.text === 'string') f.set(x.t + '|' + x.text, x);
   const feed = Array.from(f.values()).sort((x, y) => x.t - y.t).slice(-300);
