@@ -1,4 +1,5 @@
-const STRAT = { win: 20, benchN: 8, benchR: -0.25, benchT: -1.5, cutN: 5, boostN: 8, boostR: 0.3, reviveN: 10, reviveR: 0.1, reviveDays: 14, dayN: 16 };
+const STRAT = { win: 20, benchN: 8, benchR: -0.25, benchT: -1.5, cutN: 5, boostN: 8, boostR: 0.3, reviveN: 10, reviveR: 0.1, reviveDays: 14, dayN: 16, dayBold: 40 };
+const dayMax = () => (isBold() ? STRAT.dayBold : STRAT.dayN);
 const ST_NAME = { new: '觀察中', normal: '正常', boost: '加權', cut: '降權', bench: '淘汰', probe: '回歸試用' };
 const ST_W = { new: 1, normal: 1, boost: 1.3, cut: 0.5, bench: 0, probe: 0.5 };
 const ST_CLS = { new: 'vo', normal: 'vo', boost: 'vy', cut: 'vn', bench: 'vn', probe: 'vo' };
@@ -69,7 +70,7 @@ function stratHTML() {
   const nB = rows.filter((e) => e.st === 'bench').length, nC = rows.filter((e) => e.st === 'cut').length, nU = rows.filter((e) => e.st === 'boost').length;
   return '<section><h3>策略淘汰制</h3><div class="verdict" style="font-size:20px">' + (nB || nC || nU ? [nU ? nU + ' 個加權' : '', nC ? nC + ' 個降權' : '', nB ? nB + ' 個淘汰' : ''].filter(Boolean).join('・') : '全部策略正常運作') + '</div><div class="list" style="margin-top:10px">' +
     rows.map((e) => '<div class="row"><div class="row-main"><div><span class="vd ' + ST_CLS[e.st] + '">' + ST_NAME[e.st] + '</span><b>' + esc(stratName(e.key)) + '</b><div class="sub">' + esc(liveTxt(e)) + '　' + esc(btTxt(e)) + '</div><div class="sub">' + esc(stratWhy(e)) + '</div></div><div class="right"><b>×' + e.w.toFixed(e.w % 1 ? 1 : 0) + '</b><div class="sub">風險倍數</div></div></div></div>').join('') +
-    '</div><p class="say">每種訊號（突破、拉回、反彈、0.618 回檔、聖杯、收斂突破、力竭錘子，買漲買跌分開）都看最近 ' + STRAT.win + ' 筆團隊自己的實戰：滿 ' + STRAT.cutN + ' 筆、平均賠錢就風險減半；滿 ' + STRAT.boostN + ' 筆、平均 ' + L.fmtR(STRAT.boostR) + ' 以上就 ×1.3；滿 ' + STRAT.benchN + ' 筆、平均低於 ' + L.fmtR(STRAT.benchR) + ' 而且統計上確定不是運氣（t 值 ≤ ' + STRAT.benchT + '）才淘汰停用。淘汰的策略照樣記影子單，' + STRAT.reviveDays + ' 天內影子單滿 ' + STRAT.reviveN + ' 筆、平均 ' + L.fmtR(STRAT.reviveR) + ' 以上就回歸試用（一半風險）。你委託指定方向的單不受影響。另外團隊 24 小時內最多開 ' + STRAT.dayN + ' 筆，避免過度交易（今天已開 ' + dayTrades() + ' 筆）。</p></section>';
+    '</div><p class="say">每種訊號（突破、拉回、反彈、0.618 回檔、聖杯、收斂突破、力竭錘子，買漲買跌分開）都看最近 ' + STRAT.win + ' 筆團隊自己的實戰：滿 ' + STRAT.cutN + ' 筆、平均賠錢就風險減半；滿 ' + STRAT.boostN + ' 筆、平均 ' + L.fmtR(STRAT.boostR) + ' 以上就 ×1.3；滿 ' + STRAT.benchN + ' 筆、平均低於 ' + L.fmtR(STRAT.benchR) + ' 而且統計上確定不是運氣（t 值 ≤ ' + STRAT.benchT + '）才淘汰停用。淘汰的策略照樣記影子單，' + STRAT.reviveDays + ' 天內影子單滿 ' + STRAT.reviveN + ' 筆、平均 ' + L.fmtR(STRAT.reviveR) + ' 以上就回歸試用（一半風險）。你委託指定方向的單不受影響。另外團隊 24 小時內最多開 ' + dayMax() + ' 筆，避免過度交易（今天已開 ' + dayTrades() + ' 筆）。</p></section>';
 }
 function planOf(sig, px, th, tracked) {
   const { stop, target } = sig.plan;

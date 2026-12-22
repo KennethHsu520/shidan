@@ -267,7 +267,7 @@ def team_tests(port):
       const old = Date.now() - 2 * DAY;
       const nj = TS.journal.length, ns = (TS.shadows || []).length, st0 = JSON.stringify(TS.strat || {});
       const bc0 = brainCheck; brainCheck = () => ({ con: [], mult: 1, notes: [] }); const pct0 = state.settings.teamPct; state.settings.teamPct = 1;
-      TS.strat = {};
+      TS.strat = {}; const bold0 = TS.bold; TS.bold = false;
       for (let i = 0; i < 6; i++) TS.journal.push({ id: 720000 + i, t0: old + i, t1: base - 3600000 + i, sym: 'SOL', type: 'fib', side: 'long', f: null, src: 'auto', r: -0.2, riskReal: 0.005, pnl: -1, why: '' });
       for (let i = 0; i < 8; i++) TS.journal.push({ id: 700000 + i, t0: old + 100 + i, t1: base - 3000000 + i, sym: 'BTC', type: 'breakout', side: 'long', f: null, src: 'auto', r: -1, riskReal: 0.005, pnl: -5, why: '' });
       for (let i = 0; i < 8; i++) TS.journal.push({ id: 710000 + i, t0: old + 200 + i, t1: base - 2000000 + i, sym: 'ETH', type: 'pullback', side: 'short', f: null, src: 'auto', r: 0.6, riskReal: 0.005, pnl: 3, why: '' });
@@ -295,6 +295,7 @@ def team_tests(port):
       const lp = S.prices.LINK;
       const sc = Object.assign({}, sig, { id: 'X4', sym: 'LINK', type: 'grail', plan: { entry: lp, stop: lp * 0.99, target: lp * 1.04, dist: lp * 0.01 } });
       out.cap = [teamTrade(sc, 'auto', false), sc.bcat];
+      TS.bold = true; out.capBold = [dayMax(), dayTrades()]; TS.bold = bold0;
       brainCheck = bc0; state.settings.teamPct = pct0;
       const wc = weekCalc([{ r: 1, t1: 1 }, { r: -1, t1: 2 }, { r: -1, t1: 3 }, { r: 2, t1: 4 }].map((j) => Object.assign({ type: 'pullback', side: 'long', pnl: j.r * 10, riskReal: 0.01 }, j)));
       out.week = { exp: wc.exp, dd: wc.dd, ddp: wc.ddp, ev: wc.ev };
@@ -316,12 +317,13 @@ def team_tests(port):
     check('團隊：策略淘汰制（實戰差的淘汰、好的加權、小虧降權、影子單證明後回歸試用）', r2['st'] == {'bo': 'bench', 'pb': 'boost', 'fib': 'cut', 'other': 'new'} and r2['revive'] == 'probe' and r2['feedStrat'] >= 3, [r2['st'], r2['revive'], r2['feedStrat']])
     check('團隊：淘汰的策略不做，你委託指定方向的單不受影響', r2['benchBlock'] == [False, 'bench'] and r2['benchDeleg'], [r2['benchBlock'], r2['benchDeleg']])
     check('團隊：每筆團隊單附交易計畫（風險報酬比、失效條件），存檔後還在', r2['plan']['ok'] and r2['plan']['plan'] and r2['plan']['plan']['rr'] > 0 and r2['plan']['plan']['inv'] >= 2 and r2['plan']['boostNote'] and r2['planSaved'], [r2['plan'], r2['planSaved']])
-    check('團隊：24 小時最多 16 筆', r2['cap'] == [False, 'daycap'], r2['cap'])
+    check('團隊：24 小時最多 16 筆，大膽學習時 40 筆', r2['cap'] == [False, 'daycap'] and r2['capBold'][0] == 40, [r2['cap'], r2['capBold']])
     w = r2['week']
     check('團隊：週報期望值、最大回撤計算正確', abs(w['exp'] - 0.25) < 1e-9 and abs(w['dd'] - 2) < 1e-9 and abs(w['ddp'] - 0.02) < 1e-9 and abs(w['ev'] - 2.5) < 1e-9, w)
     check('團隊：每週一自動存上週週報（含期望值、回撤、各策略）並通知', r2['roll'] and r2['roll']['n'] == 3 and abs(r2['roll']['exp'] - 0.833) < 0.001 and abs(r2['roll']['dd'] - 0.5) < 1e-9 and r2['roll']['strat'] == 1 and r2['roll']['feed'], r2['roll'])
     ft = r2['feat']
     check('團隊：新學習條件（60 小時滾動夏普、恐慌時資金費率反向）', ft['up'] > 3 and abs(ft['flat']) < 1.5 and ft['panic'] == 'panic' and ft['contra'] == 'contra' and ft['withC'] == 'with' and ft['norm'] == 'normal' and ft['z'] > 4 and r2['featKeys'][0] and r2['featKeys'][1] in ('panic', 'contra', 'na'), [ft, r2['featKeys']])
+    bold_checks(pg)
     st = pg.evaluate("""() => {
       const kb = { key: {}, cell: {} };
       const mk = (rs) => { const c = { n: 0, s: 0, ss: 0, w2: 0, live: 0 }; for (const r of rs) { c.n++; c.s += r; c.ss += r * r; c.w2++; } return c; };
@@ -336,6 +338,88 @@ def team_tests(port):
     check('團隊：手機和雲端的影子單、團隊動態合併同步', st['ms'] == 'a:-1,b:0.5,c:null' and st['mf'] == 2, st)
     check('團隊：沒有錯誤', not errs, errs[:3])
     stop()
+
+def bold_checks(pg):
+    r = pg.evaluate("""() => {
+      const out = {};
+      const J0 = TS.journal, S0 = TS.shadows, K0 = TS.kb, R0 = TS.rules, X0 = TS.results, st0 = TS.strat, bc0 = brainCheck, g0 = guard, sg0 = TS.signals, rs0 = TS.resumeAt, auto0 = TS.auto, dl0 = TS.delegs, hl0 = TS.halt;
+      const set0 = state.settings.teamPct, cash0 = state.cash, pos0 = state.positions, tr0 = state.trades;
+      const z = (m) => ({ n: 400, s: 400 * m, ss: 400 * (m * m + 0.36), w2: 400, live: 0, liveS: 0 });
+      const rule = (fk, val) => ({ kind: 'avoid', key: 'reversal:long', fk, val, n: 100, live: 0, avg: -0.4, t: -4, base: 0 });
+      const old = Array.from({ length: 30 }, (_, i) => ({ id: 850000 + i, t0: Date.now() - 9 * DAY, t1: Date.now() - 8 * DAY + i, sym: 'BTC', type: 'grail', side: 'short', f: null, src: 'auto', explore: true, r: i % 2 ? 0.1 : -0.1, riskReal: 0.0025, pnl: 0, why: '' }));
+      const syms = S.coins.filter((c) => c !== 'BTC' && S.prices[c] > 0);
+      let n = 0;
+      const reset = (cash) => { TS.journal = old.slice(); TS.shadows = []; TS.signals = []; TS.rules = []; TS.strat = {}; TS.auto = true; TS.delegs = []; TS.halt = false; state.settings.teamPct = 1; state.positions = []; state.cash = cash; };
+      const clean = { con: [], mult: 1, notes: [] };
+      guard = () => Object.assign(g0(), { block: null, mult: 1, notes: [], btc: 0 });
+      const go1 = (bold, est, rules, o) => {
+        o = o || {};
+        if (!o.keep) reset(o.cash || 1000);
+        TS.bold = bold;
+        TS.results = {};
+        TS.rules = rules || [];
+        TS.kb = { key: { 'reversal:long': z(est), 'pullback:long': z(est) }, cell: {} };
+        brainCheck = () => o.brain || clean;
+        const sym = syms[n++ % syms.length], px = S.prices[sym], d = px * (o.dist || 0.01);
+        const s = { type: o.type || 'reversal', side: 'long', plan: { entry: px, stop: px - d, target: px + 4 * d, dist: d }, barT: Date.now() - n * 1000, f: Object.assign({ align: 'flat', vol: 'low', rsi: 'low', liq: 'big' }, o.f), replay: { avgR: o.rep == null ? 0.05 : o.rep, pTarget: 0.2, pStop: 0.6, pNone: 0.2 } };
+        const before = TS.journal.length;
+        addSignal(sym, s, []);
+        const j = TS.journal.length > before ? TS.journal[TS.journal.length - 1] : null, x = TS.signals[0];
+        return j ? { did: j.explore ? 'try' : 'go', av: !!j.av, risk: +j.risk.toFixed(5), real: j.riskReal, amt: state.positions[state.positions.length - 1].margin, why: j.why } : { did: 'no', cat: x.skip && x.skip.cat };
+      };
+      out.safe = [go1(false, 0.05), go1(false, -0.1), go1(false, 0.05, [rule('vol', 'low')])];
+      out.go = go1(true, 0.05);
+      out.weak = go1(true, -0.1);
+      out.bad = go1(true, -0.4);
+      out.av1 = go1(true, 0.05, [rule('vol', 'low')]);
+      out.av2 = go1(true, 0.05, [rule('vol', 'low'), rule('rsi', 'low')]);
+      out.replay = go1(true, 0.05, [], { rep: -0.5 });
+      out.con = go1(true, 0.05, [], { brain: { block: '反方審查：找到 3 個反對理由，不做', conBlock: true, con: ['a', 'b', 'c'], mult: 1, notes: [] } });
+      out.macro = go1(true, 0.05, [], { brain: { block: '重大數據公布前後', con: [], mult: 1, notes: [] } });
+      out.regOff = go1(true, 0.05, [], { type: 'pullback', f: { reg: 'off' } });
+      out.against = go1(true, 0.05, [], { type: 'pullback', f: { reg: 'mid', align: 'against' } });
+      out.tiny = go1(true, 0.05, [], { cash: 107, dist: 0.03, brain: { con: [], mult: 0.25, notes: [] } });
+      out.tinySafe = go1(false, 0.05, [], { cash: 107, dist: 0.03, brain: { con: [], mult: 0.25, notes: [] } });
+      out.tooRisky = go1(true, 0.05, [], { cash: 60, dist: 0.05 });
+      reset(5000); const q = [];
+      for (let i = 0; i < 5; i++) q.push(go1(true, 0.05, [rule('vol', 'low')], { keep: true }));
+      out.quota = q.map((x) => x.did + (x.cat || ''));
+      for (const j of TS.journal) if (j.av) { j.r = -1; j.t1 = Date.now(); j.riskReal = 0; j.pnl = 0; }
+      for (let i = 0; i < 7; i++) TS.journal.push(Object.assign({}, TS.journal[TS.journal.length - 1], { id: 860000 + i }));
+      state.positions = [];
+      out.quotaDay = go1(true, 0.05, [rule('vol', 'low')], { keep: true }).cat;
+      reset(5000);
+      const w = []; for (let i = 0; i < 8; i++) w.push(go1(true, -0.1, [], { keep: true }).did);
+      out.open6 = w.filter((x) => x === 'try').length;
+      guard = g0;
+      const loss = (tot, bold) => { reset(1000); TS.bold = bold; TS.resumeAt = 0; const t = new Date(); t.setHours(0, 0, 0, 0); const at = Math.min(Date.now(), t.getTime() + 1000); TS.journal = [{ id: 1, t0: at, t1: at, sym: 'BTC', type: 'fib', side: 'long', src: 'auto', r: -1, riskReal: tot, pnl: -1 }]; const b = guard().block; TS.halt = false; TS.haltAt = 0; return b; };
+      out.day = [loss(0.04, false), loss(0.04, true), loss(0.065, true)];
+      out.halt = loss(0.2, false);
+      reset(107); TS.bold = true; out.low = lowFunds(); state.cash = 5000; out.rich = lowFunds();
+      TS.journal = J0; TS.shadows = S0; TS.kb = K0; TS.rules = R0; TS.results = X0; TS.strat = st0; brainCheck = bc0; TS.signals = sg0; TS.resumeAt = rs0; TS.auto = auto0; TS.delegs = dl0; TS.halt = hl0; TS.haltAt = 0;
+      state.settings.teamPct = set0; state.cash = cash0; state.positions = pos0; state.trades = tr0;
+      TS.journal.push(Object.assign({}, old[0], { id: 870000, av: true })); TS.bold = false; saveTeam(); TS.bold = true; loadTeam();
+      out.persist = [TS.bold, TS.journal[TS.journal.length - 1].av]; TS.journal.pop();
+      TS.bold = true; TS.boldAt = 0; boldHello(); boldHello(); out.hello = [TS.boldAt > 0, TS.feed.filter((x) => /川的指示/.test(x.text)).length >= 1];
+      go('team', 'office'); const bt = document.querySelector('#view [data-act="tbold"]'); out.ui = [!!bt, bt && bt.getAttribute('aria-checked')];
+      bt.click(); out.ui.push(TS.bold, document.querySelector('#view [data-act="tbold"]').getAttribute('aria-checked')); document.querySelector('#view [data-act="tbold"]').click(); out.ui.push(TS.bold); saveTeam();
+      return out;
+    }""")
+    s = r['safe']
+    check('大膽學習：關掉時跟以前一樣保守（預估 +0.05 只試單、預估偏負和碰到避開守則不做）', [x['did'] for x in s] == ['try', 'no', 'no'], s)
+    check('大膽學習：預估不賠就做正式單，風險比試單大', r['go']['did'] == 'go' and r['go']['risk'] > 0.005, r['go'])
+    check('大膽學習：預估略負、碰到 1 條避開守則用 0.25% 小量做', r['weak']['did'] == 'try' and abs(r['weak']['risk'] - 0.0025) < 1e-9 and r['av1']['did'] == 'try' and r['av1']['av'] and abs(r['av1']['risk'] - 0.0025) < 1e-9, [r['weak'], r['av1']])
+    check('大膽學習：明顯會賠的還是不做（預估太差、2 條避開守則、重播太差），記成影子單', [r[k]['did'] for k in ('bad', 'av2', 'replay')] == ['no'] * 3 and [r[k]['cat'] for k in ('bad', 'av2', 'replay')] == ['est', 'avoid', 'replay'], [r['bad'], r['av2'], r['replay']])
+    check('大膽學習：反方理由多、跟市場體質相反改成小量做；重大數據、逆比特幣方向照樣不做', r['con']['did'] == 'try' and r['regOff']['did'] == 'try' and r['macro'] == {'did': 'no', 'cat': 'brain'} and r['against'] == {'did': 'no', 'cat': 'regime'}, [r['con'], r['regOff'], r['macro'], r['against']])
+    check('大膽學習：額度小時用最小下單金額，單筆風險不超過 1%；超過就不做並寫出真正原因', r['tiny']['did'] == 'go' and r['tiny']['amt'] >= 10 and r['tiny']['real'] <= 0.0101 and r['tinySafe'] == {'did': 'no', 'cat': 'size'} and r['tooRisky'] == {'did': 'no', 'cat': 'size'}, [r['tiny'], r['tinySafe'], r['tooRisky']])
+    check('大膽學習：避開守則的試單同時最多 3 筆、一天 10 筆；試單同時最多 6 筆', r['quota'] == ['try'] * 3 + ['nobusy'] * 2 and r['quotaDay'] == 'busy' and r['open6'] == 6, [r['quota'], r['quotaDay'], r['open6']])
+    check('大膽學習：一天虧損上限 3% 變 6%，超過照樣停', bool(r['day'][0]) and not r['day'][1] and bool(r['day'][2]) and '15%' in (r['halt'] or ''), [r['day'], r['halt']])
+    check('大膽學習：額度太少會提醒補錢、夠了就不提醒', r['low'] and '107' in r['low'] and r['rich'] is None, [r['low'], r['rich']])
+    check('大膽學習：開關可用、存檔後還在，全隊收到指示', r['persist'] == [False, True] and r['hello'] == [True, True] and r['ui'] == [True, 'true', False, 'false', True], [r['persist'], r['hello'], r['ui']])
+    pg.wait_for_timeout(300)
+    pg.evaluate("() => { const b = document.querySelector('#view [data-act=tbold]'); if (b) b.scrollIntoView({ block: 'center' }); }")
+    pg.wait_for_timeout(300)
+    pg.screenshot(path=H.OUT + 'bold-team.png')
 
 def live_tests(port):
     pg, errs, stop, ctx = H.start(390, 844, port, pw=pw)

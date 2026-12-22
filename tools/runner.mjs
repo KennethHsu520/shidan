@@ -56,7 +56,7 @@ const STATUS = () => ({
   journal: TS.journal.length, shadows: (TS.shadows || []).length, loaded: TS.loaded + '/' + TS.total,
   replay: TS.gapFrom != null, err: TS.err || null, sync: SY.err || null,
   block: (() => { try { return guard().block || null; } catch (e) { return null; } })(),
-  auto: TS.auto, pct: state.settings.teamPct, fut: MD.src || null, liq: (typeof WH !== 'undefined' && WH.lSrc) || null,
+  auto: TS.auto, bold: TS.bold !== false, day: TS.journal.filter((j) => !j.cancel && j.src !== 'deleg' && j.t0 > Date.now() - 86400000).map((j) => (j.av ? 'a' : j.explore ? 'e' : j.practice ? 'p' : 'g')).join(''), pct: state.settings.teamPct, fut: MD.src || null, liq: (typeof WH !== 'undefined' && WH.lSrc) || null,
   rg: (() => { try { const r = rgAt(Date.now()); return { score: r ? Math.round(r.score) : null, alt: RG.ok.alt, cb: RG.ok.cb, dv: RG.ok.dv, rs: RG.live ? RG.live.n : 0, dist: (distAt(Date.now()) || {}).n }; } catch (e) { return null; } })(),
   strat: Object.keys(TS.strat || {}).filter((k) => TS.strat[k].st !== 'new' && TS.strat[k].st !== 'normal').map((k) => k + ' ' + TS.strat[k].st),
   veto: (TS.shadows || []).filter((x) => x.barT > Date.now() - 3600000).reduce((a, x) => { a[x.cat] = (a[x.cat] || 0) + 1; return a; }, {})
@@ -74,7 +74,7 @@ const PERF = () => {
   const cost = (j) => (j.plan && j.plan.e > 0 && j.plan.sl > 0 && j.plan.e !== j.plan.sl ? (2 * Team.FEE * j.plan.e) / Math.abs(j.plan.e - j.plan.sl) : null);
   const mean = (A) => (A.length ? +(A.reduce((a, x) => a + x, 0) / A.length).toFixed(3) : null);
   return {
-    side: grp((j) => j.side), exit: grp((j) => j.exit || 'na'), reg: grp((j) => (j.f && j.f.reg) || 'na'), align: grp((j) => (j.f && j.f.align) || 'na'), mode: grp((j) => (j.explore ? 'explore' : j.practice ? 'practice' : 'go')),
+    side: grp((j) => j.side), exit: grp((j) => j.exit || 'na'), reg: grp((j) => (j.f && j.f.reg) || 'na'), align: grp((j) => (j.f && j.f.align) || 'na'), mode: grp((j) => (j.av ? 'learnAvoid' : j.explore ? 'explore' : j.practice ? 'practice' : 'go')), bold: TS.bold !== false, day: TS.journal.filter((j) => !j.cancel && j.src !== 'deleg' && j.t0 > Date.now() - 86400000).length,
     costR: mean(C.map(cost).filter((x) => x != null)), mfe: mean(C.filter((j) => j.mfe != null).map((j) => j.mfe)), mae: mean(C.filter((j) => j.mae != null).map((j) => j.mae)),
     shOpen: (TS.shadows || []).filter((x) => x.r == null).length,
     all: agg(C), last50: agg(C.slice(-50)), practice: agg(C.filter((j) => j.practice)), explore: agg(C.filter((j) => j.explore)),

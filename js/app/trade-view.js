@@ -173,7 +173,7 @@ function hdrEq() {
   sbarUpdate();
   if (typeof noteBtnUpdate === 'function') noteBtnUpdate();
 }
-const APP_VER = '2026.12.17';
+const APP_VER = '2026.12.22';
 function sbarUpdate() {
   const el = $('#sbar');
   if (!el || !WIDE.matches) return;

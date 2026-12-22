@@ -16,16 +16,17 @@ function teamParts() {
   const prefer = (TS.rules || []).filter((r) => r.kind === 'prefer').slice(0, 6);
   const accCell = (a) => (a.n ? '<b>' + Math.round(a.wr * 100) + '%</b><small>' + a.n + ' 筆　平均 ' + L.fmtR(a.avg) + '</small>' : '<b>—</b><small>還沒有紀錄</small>');
   const gd = guard();
+  const RISK = riskLim();
   const pc = (x) => (gd.A > 0 ? (x / gd.A) * 100 : 0);
   const gRow = (label, val, lim, bad) => '<div class="row"><div class="row-main"><span>' + label + '</span><b class="' + (bad ? 'down' : '') + '">' + val + '<small class="glim">　' + lim + '</small></b></div></div>';
   const guardHTML = '<section><h3>防守規則</h3><div class="verdict ' + (gd.block ? 'down' : '') + '" style="font-size:20px">' + (gd.block ? esc(gd.block) : gd.mult < 1 ? '照常交易，但' + esc(gd.notes.join('、')) : '一切正常') + '</div>' + (TS.halt ? '<div class="cta" style="margin-top:12px"><button class="btn solid" data-act="tresume">恢復團隊交易</button></div><p class="say">按下去後，回落從現在重新計算。</p>' : '') +
     '<div class="list" style="margin-top:12px">' +
-    gRow('今天團隊損益', fS(gd.day) + '（' + fPct(gd.dayF) + '）', '上限 −3%', -gd.dayF >= RISK.day) +
-    gRow('最近 7 天', fS(gd.week) + '（' + fPct(gd.weekF) + '）', '虧 5% 改半量', -gd.weekF >= RISK.week) +
-    gRow('從高點回落', (gd.dd * 100).toFixed(1) + '%', '15% 暫停 24 小時', TS.halt) +
-    gRow('同時承擔的風險', pc(gd.open).toFixed(1) + '%', '上限 5%', pc(gd.open) >= 5) +
-    gRow('同方向風險', '漲 ' + pc(gd.side.long).toFixed(1) + '%・跌 ' + pc(gd.side.short).toFixed(1) + '%', '各 3%', Math.max(pc(gd.side.long), pc(gd.side.short)) >= 3) +
-    gRow('連賠', gd.streak + ' 筆', '4 筆冷靜 1 小時', gd.coolUntil > Date.now()) +
+    gRow('今天團隊損益', fS(gd.day) + '（' + fPct(gd.dayF) + '）', '上限 −' + pctN(RISK.day), -gd.dayF >= RISK.day) +
+    gRow('最近 7 天', fS(gd.week) + '（' + fPct(gd.weekF) + '）', '虧 ' + pctN(RISK.week) + ' 改半量', -gd.weekF >= RISK.week) +
+    gRow('從高點回落', (gd.dd * 100).toFixed(1) + '%', pctN(RISK.halt) + ' 暫停 24 小時', TS.halt) +
+    gRow('同時承擔的風險', pc(gd.open).toFixed(1) + '%', '上限 ' + pctN(RISK.open), pc(gd.open) >= RISK.open * 100) +
+    gRow('同方向風險', '漲 ' + pc(gd.side.long).toFixed(1) + '%・跌 ' + pc(gd.side.short).toFixed(1) + '%', '各 ' + pctN(RISK.side), Math.max(pc(gd.side.long), pc(gd.side.short)) >= RISK.side * 100) +
+    gRow('連賠', gd.streak + ' 筆', RISK.streak + ' 筆冷靜 ' + coolTxt(RISK), gd.coolUntil > Date.now()) +
     gRow('比特幣 15 分鐘波動', (gd.btc * 100).toFixed(2) + '%', '超過 1.5% 小幣暫停', gd.btc > RISK.shock) +
     '</div><p class="say">這些是硬性規定，團隊一定遵守。百分比都是對團隊額度計算。你委託的單用你自己的金額，不受這些限制。</p></section>';
   const brainHTML = '<section><h3>團隊大腦</h3><div class="list">' + [
@@ -63,9 +64,10 @@ function teamParts() {
     ['2026-12 新增：每筆交易計畫', '進場前寫下進場理由、計畫失效的條件和風險報酬比；每週一自動出週報（勝率、期望值、最大回撤、各策略表現）'],
     ['2026-12 新增：恐慌時的資金費率', '2026 年回測研究（Ruby\'s Quant Journal）：資金費率極端時反向做，只有在波動放大的恐慌期還有效；當成學習條件「恐慌中反向做擁擠的一方」'],
     ['2026-12 新增：滾動夏普選幣', 'arXiv 2602.11708 AdaptiveTrend：用滾動夏普值挑走勢穩定的幣；當成學習條件「這個幣 60 小時穩定往這個方向走」'],
-    ['2026-12 新增：每日筆數上限', '參考 Coinbase 2026 年 11 月推出的 AI 交易代理限制：團隊 24 小時最多開 16 筆，避免過度交易'],
+    ['2026-12 新增：每日筆數上限', '參考 Coinbase 2026 年 11 月推出的 AI 交易代理限制：團隊 24 小時最多開 16 筆（大膽學習時 40 筆），避免過度交易'],
     ['2026-12 新增：守則要統計站得住', '同時檢查幾百種條件，難免有幾個只是巧合；現在避開和偏好都要 t 值絕對值 2 以上才成立，策略淘汰也要 t 值 −1.5 以下，避免把運氣差的策略誤殺'],
     ['2026-12 新增：手機和雲端紀錄合併', '雲端值班時的團隊動態和影子單會同步回手機，兩邊學到的經驗一致'],
+    ['2026-12-22 川的指示：大膽學習', '300 筆實戰全是 0.25% 的小試單，正式單 0 筆，團隊太保守；改成預估不賠就正常做，沒把握的小量做，虧損上限放寬，錢不夠由川補'],
     ['2026-12-17 檢討：手續費吃掉獲利', '300 筆實戰平均 −0.21R，買漲用現貨手續費多一倍；現在一律用合約，停損太近、來回手續費超過 0.15R 的訊號直接不做'],
     ['2026-12-17 檢討：影子單偏差', '影子單太多被擠掉，只剩很快停損的單，讓團隊誤以為什麼都該避開；現在同類每小時最多記約 40 筆、先丟已有結果的'],
     ['2026-12-17 檢討：守則和試單', '守則改成要比同策略平均差（好）0.1R 以上才成立；試單不再隨機抽，只做沒碰避開守則、預估不賠的訊號'],
@@ -95,11 +97,12 @@ function teamParts() {
     (dm0 ? '<div class="row"><div class="row-main"><span>比特幣市佔率</span><span class="sub">' + dm0.now.toFixed(1) + '%' + (dm0.dom ? '　' + ({ up: '上升，山寨偏弱', down: '下降，山寨偏強', flat: '持平' }[dm0.dom]) : '　累積中') + '</span></div></div>' : '') +
     '</div><p class="say">' + calTxt + '</p><p class="say">結構層決定大方向、資金層確認、觸發層決定時機。三層都相反就不做；兩層相反減半；一層相反減碼四分之一。資料來源：幣安、DefiLlama、CoinGecko</p></section>';
   const ex = exploreState();
-  const exHTML = '<section><h3>' + (ex.on ? '試單期' : '學習進度') + '</h3>' + (ex.on ? '<div class="big">' + ex.done + '<small>／ ' + EXPLORE_N + ' 筆完成</small></div><div class="exbar"><i style="width:' + Math.round((ex.done / EXPLORE_N) * 100) + '%"></i></div><p class="say">團隊剛開始沒有自己的紀錄，所以先「亂槍打鳥」：看到訊號就用最小風險 0.25% 做，同時最多 ' + EXPLORE_OPEN + ' 筆。做滿 ' + EXPLORE_N + ' 筆後，改成只做自己判斷會賺的單，另外偶爾小量試單，繼續學。</p>' : '<p class="say">已經做完 ' + ex.done + ' 筆。現在只做預估會賺的單；沒把握的情況，偶爾用 0.25% 小量試，繼續累積經驗。</p>') + practiceHTML() + '</section>';
+  const exHTML = '<section><h3>' + (ex.on ? '試單期' : '學習進度') + '</h3>' + (ex.on ? '<div class="big">' + ex.done + '<small>／ ' + EXPLORE_N + ' 筆完成</small></div><div class="exbar"><i style="width:' + Math.round((ex.done / EXPLORE_N) * 100) + '%"></i></div><p class="say">團隊剛開始沒有自己的紀錄，所以先「亂槍打鳥」：看到訊號就用最小風險 0.25% 做，同時最多 ' + EXPLORE_OPEN + ' 筆。做滿 ' + EXPLORE_N + ' 筆後，改成只做自己判斷會賺的單，另外偶爾小量試單，繼續學。</p>' : '<p class="say">已經做完 ' + ex.done + ' 筆。' + (isBold() ? '現在是大膽學習：預估不賠的單正常做，沒把握的單用 0.25% 小量做，繼續累積經驗。' : '現在只做預估會賺的單；沒把握的情況，偶爾用 0.25% 小量試，繼續累積經驗。') + '</p>') + practiceHTML() + '</section>';
   return {
     quota: () => '<section><h3>團隊額度</h3><div class="quick big tq">' + [0, 0.1, 0.25, 0.5, 1].map((p) => '<button data-act="tpct" data-id="' + p + '" class="' + (tp === p ? 'on' : '') + '">' + p * 100 + '%<small>' + fU(bd.eq * p) + '</small></button>').join('') + '</div>' +
       '<div class="sub" style="margin-top:10px">團隊最多動用你總資產的 ' + tp * 100 + '%（' + fU(bd.alloc) + ' USDT），已用 ' + fU(bd.used) + '。自己找單用這個額度；你在交易頁按「請團隊判斷」或委託的單，用你自己的每筆金額，不佔額度。</div>' +
       '<div class="list" style="margin-top:12px"><div class="row"><button class="toggle" role="switch" aria-checked="' + (TS.auto && tp > 0) + '" data-act="tauto"><span>讓團隊自己找單交易<span class="sub" style="display:block">團隊自己判斷前 ' + S.coins.length + ' 大幣哪個值得做；網頁開著時在這台跑，關掉後由雲端團隊每小時接手</span></span><i class="sw"></i></button></div></div>' +
+      boldHTML() +
       '<h3 style="margin-top:22px">團隊手上的單</h3>' + (tRows ? '<div class="list">' + tRows + '</div>' : '<div class="empty">目前沒有。</div>') + '</section>',
     guard: () => guardHTML,
     brain: () => brainHTML,
@@ -108,12 +111,24 @@ function teamParts() {
     explore: () => exHTML,
     sizing: () => '<section><h3>資金控制</h3><div class="big">' + (sz.risk * 100).toFixed(2) + '%<small>下一筆的基本風險</small></div><div class="sub">約 ' + fU(bd.alloc * sz.risk) + ' USDT：停損打到時大約賠這麼多。' + esc(sz.notes.join('，')) + '。實際下單時再依這筆的把握度乘 0.7～1.3 倍。</div>' + riskSvg(J) + '</section>',
     acc: () => '<section><h3>判斷準確率</h3><div class="acc"><div><label>最近 20 筆</label>' + accCell(acc.recent) + '</div><div><label>再之前 20 筆</label>' + accCell(acc.before) + '</div><div><label>全部</label>' + accCell(acc.all) + '</div></div>' + (acc.recent.n && acc.before.n ? '<p class="say">' + (acc.recent.avg > acc.before.avg ? '最近比之前做得好，學到的守則有效。' : acc.recent.avg < acc.before.avg ? '最近比之前差，團隊會自動減碼，並繼續修正守則。' : '跟之前差不多。') + '</p>' : '') + '</section>',
-    sigs: () => '<section><h3>訊號獵人　前 ' + S.coins.length + ' 大幣</h3>' + (sigs.length ? '<div class="list">' + sigs.map(sigRow).join('') + '</div>' : '<div class="empty">目前沒有值得做的訊號。團隊每分鐘掃描一次' + (TS.cGrade ? '；另有 ' + TS.cGrade + ' 個訊號被團隊判斷為不值得做。' : '。') + '</div>') + '<div class="sub" style="margin-top:8px">右邊是團隊依照回測和自己的實戰紀錄，預估這筆平均能賺幾 R。大於 ' + L.fmtR(TS.tune ? TS.tune.est : 0.1) + ' 才會做（門檻會依否決紀錄自動調整）。</div></section>',
+    sigs: () => '<section><h3>訊號獵人　前 ' + S.coins.length + ' 大幣</h3>' + (sigs.length ? '<div class="list">' + sigs.map(sigRow).join('') + '</div>' : '<div class="empty">目前沒有值得做的訊號。團隊每分鐘掃描一次' + (TS.cGrade ? '；另有 ' + TS.cGrade + ' 個訊號被團隊判斷為不值得做。' : '。') + '</div>') + '<div class="sub" style="margin-top:8px">右邊是團隊依照回測和自己的實戰紀錄，預估這筆平均能賺幾 R。大於 ' + L.fmtR(gateEst()) + (isBold() ? ' 就正常做，稍微低一點的用試單小量做。' : ' 才會做（門檻會依否決紀錄自動調整）。') + '</div></section>',
     journal: () => '<section><h3>團隊筆記</h3>' + (J.length ? '<div class="list">' + journalRows(TS.journal) + '</div>' : '<div class="empty">還沒有紀錄。團隊每做一筆，就會在這裡寫下為什麼做、結果對還是錯，以及學到什麼。</div>') + '</section>',
     rules: () => '<section><h3>團隊守則</h3>' + (avoid.length || prefer.length ? (avoid.length ? '<h4 class="rh">避開</h4><div class="list">' + ruleRows(avoid) + '</div>' : '') + (prefer.length ? '<h4 class="rh">偏好</h4><div class="list">' + ruleRows(prefer) + '</div>' : '') : '<div class="empty">' + (TS.kb ? '目前沒有明顯該避開或偏好的情況。' : '時光機讀完資料後會先從歷史訂出守則，之後每做一筆就修正一次。') + '</div>') + '<div class="sub" style="margin-top:8px">守則從回測和團隊自己的實戰紀錄算出來，實戰的一筆算三份樣本。至少 15 份樣本、統計上站得住（t 值絕對值 2 以上，大約 95% 把握不是運氣），而且比同一種訊號的平均差（或好）0.1R 以上，才會訂成守則，避免把巧合或「這種訊號本來就弱」當規則。</div></section>',
     tm: () => '<section><h3>時光機　前 ' + S.coins.length + ' 大幣、過去 14 天</h3>' + (keys.length ? '<div class="list">' + keys.map(keyRow).join('') + '</div><div class="sub" style="margin-top:8px">每種訊號都照同一套規則回測：停損 1R，賺 1R 移到打平，賺 1.5R 後停損跟著最近 6 根移動，停利上限 4R，最多抱 4 小時，已扣手續費。</div>' : '<div class="empty">' + (TS.loading ? '讀取中　' + TS.loaded + ' / ' + TS.total : '等行情連上後開始回測') + '</div>') + '</section>',
     myrisk: () => '<section><h3>風控長　只看你自己的單</h3><div class="list"><div class="row"><div class="row-main"><span>你今天的損益</span><b class="' + cls(rk.sum) + '">' + fPct(rk.sum) + '</b></div></div><div class="row"><div class="row-main"><span>單日虧損上限</span><b>' + (rk.lim * 100).toFixed(0) + '%</b></div></div><div class="row"><div class="row-main"><span>目前連賠</span><b>' + rk.streak + ' 筆</b></div></div></div><p class="say">' + esc(rk.verdict) + '</p></section>'
   };
+}
+function lowFunds() {
+  if (!isBold() || !TS.auto || !(state.settings.teamPct > 0)) return null;
+  const b = teamBudget();
+  if (b.alloc >= BOLD.low) return null;
+  return '團隊額度只剩 ' + fU(b.alloc) + ' USDT，一筆最少要 ' + E.MIN_AMOUNT + ' USDT，' + (b.room < E.MIN_AMOUNT ? '現在開不了新單' : '同時能做的單很少') + '。補到 ' + BOLD.low + ' USDT 以上，團隊才放得開手';
+}
+function boldHTML() {
+  const on = isBold();
+  const lf = lowFunds();
+  return '<div class="list"><div class="row"><button class="toggle" role="switch" aria-checked="' + on + '" data-act="tbold"><span>大膽學習<span class="sub" style="display:block">' + (on ? '預估不賠就做；沒把握的單用 0.25% 風險小量做。24 小時最多 ' + dayMax() + ' 筆，一天虧到額度 ' + pctN(riskLim().day) + ' 才停' : '關閉中：團隊只做比較有把握的單，24 小時最多 ' + dayMax() + ' 筆') + '</span></span><i class="sw"></i></button></div></div>' +
+    (lf ? '<p class="say">' + esc(lf) + '。</p><div class="cta"><button class="btn" data-act="funds">補錢給團隊</button></div>' : '');
 }
 function sigSheet(s) {
   const res = TS.results && TS.results[s.type + ':' + s.side];
@@ -125,7 +140,7 @@ function sigSheet(s) {
   const bc = brainCheck(s);
   const con = bc.con || [];
   const naL = Object.keys(s.f || {}).filter((k) => s.f[k] === 'na' && L.FEATS[k]).map((k) => L.FEATS[k].na);
-  const conHTML = '<h3 style="margin-top:20px">反方審查</h3>' + (bc.block ? '<p class="say down" style="margin-top:4px">' + esc(bc.block) + '</p>' : '') + (con.length ? '<div class="calc">' + con.map((x, i) => '<div><span>反對理由 ' + (i + 1) + '</span><b>' + esc(x) + '</b></div>').join('') + '</div>' : bc.block ? '' : '<p class="say" style="margin-top:4px">沒找到明顯的反對理由。</p>') + '<p class="say">3 個以上反對理由團隊就不做。這筆會失效的情況：價格碰到停損 ' + fP(s.plan.stop) + '，或進場理由裡有兩項翻轉。</p>';
+  const conHTML = '<h3 style="margin-top:20px">反方審查</h3>' + (bc.block ? '<p class="say down" style="margin-top:4px">' + esc(bc.conBlock && isBold() ? bc.block.replace(/，不做$/, '，只用小量做') : bc.block) + '</p>' : '') + (con.length ? '<div class="calc">' + con.map((x, i) => '<div><span>反對理由 ' + (i + 1) + '</span><b>' + esc(x) + '</b></div>').join('') + '</div>' : bc.block ? '' : '<p class="say" style="margin-top:4px">沒找到明顯的反對理由。</p>') + '<p class="say">' + conMax() + ' 個以上反對理由團隊就' + (isBold() ? '只用小量做' : '不做') + '。這筆會失效的情況：價格碰到停損 ' + fP(s.plan.stop) + '，或進場理由裡有兩項翻轉。</p>';
   const fawHTML = '<h3 style="margin-top:20px">事實・假設・待驗證</h3><div class="calc"><div><span>已知事實</span><b>' + esc(fT(s.barT + 5 * 60000)) + ' 收盤 ' + fP(s.plan.entry) + (res ? '；過去 14 天同樣訊號 ' + res.st.n + ' 次' : '') + '</b></div><div><span>假設</span><b>停損 1R、停利上限 4R、手續費每邊 0.1%、沒算滑價；重播用過去的波動</b></div><div><span>待驗證</span><b>' + esc([res && res.oos ? '樣本外：' + trustTxt(res) : '', naL.length ? '缺資料：' + naL.join('、') : '', '結果出來後寫進團隊筆記'].filter(Boolean).join('；')) + '</b></div></div>';
   openSheet('sig', '<div class="sub">' + esc(s.sym) + '　' + fT(s.barT + 5 * 60000) + ' 的 5 分 K 收盤</div><h2>' + esc(s.sym) + ' ' + SIDE[s.side] + '　' + Team.TYPES[s.type].name + (s.grade ? '<span class="grade g' + s.grade + '">' + s.grade + '</span>' : '') + '</h2><p class="say">' + esc(Team.TYPES[s.type].desc) + '。</p>' +
     '<h3 style="margin-top:20px">團隊判斷：' + (s.dec && s.dec.go ? '<span class="up">做</span>' : '<span class="down">不做</span>') + '</h3><p class="say" style="margin-top:4px">' + esc(s.dec ? s.dec.why : '') + '</p>' +
@@ -170,6 +185,7 @@ function teamAct(act, id) {
     return true;
   }
   if (act === 'tpractice') { TS.practice = TS.practice === false; TS.practiceMiss = null; saveTeam(); refreshTeam(); toast(TS.practice ? '冷場練習單：開' : '冷場練習單：關'); return true; }
+  if (act === 'tbold') { TS.bold = !isBold(); teamLog(TS.bold ? '你打開了大膽學習：沒把握的單也小量做，累積經驗優先' : '你關掉了大膽學習：回到只做比較有把握的單', '市場總監'); saveTeam(); refreshTeam(true); toast('大膽學習：' + (TS.bold ? '開' : '關')); return true; }
   if (act === 'tauto') { if (state.settings.teamPct <= 0) { toast('先把團隊額度設成大於 0%'); return true; } TS.auto = !TS.auto; saveTeam(); refreshTeam(); toast(TS.auto ? '團隊會用額度自己交易 A、B 級訊號' : '團隊只找訊號，不會自己交易'); return true; }
   if (act === 'tpct') { const v = parseFloat(id); if ([0, 0.1, 0.25, 0.5, 1].includes(v)) { state.settings.teamPct = v; save(); refreshTeam(); toast(v ? '團隊額度：總資產的 ' + v * 100 + '%' : '團隊額度 0%：團隊只找訊號'); } return true; }
   if (act === 'handover') { handOver(parseFloat(id)); return true; }

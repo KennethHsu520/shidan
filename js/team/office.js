@@ -2,7 +2,7 @@ const CREW = [
   { id: 'cd', name: '市場總監', role: '判斷大盤方向', who: ['市場總監'], desc: '每分鐘看比特幣 1 小時線的 4 項指標，加上結構層、資金層、觸發層三層判斷，決定今天偏多、偏空還是盤整。' },
   { id: 'hunt', name: '機會獵人', role: '掃描訊號', who: ['掃描器', '機會獵人'], desc: '每分鐘掃描前 100 大幣的 5 分 K：突破、拉回、反彈、0.618 回檔、聖杯、收斂突破、力竭錘子，找出值得做的訊號並評級。' },
   { id: 'trader', name: '交易員', role: '下單與管單', who: ['交易員'], desc: '照交易計畫進場、移動停損、停利和時間到出場；每筆都寫進團隊筆記。' },
-  { id: 'risk', name: '風控長', role: '防守規則', who: ['風控長'], desc: '每日虧損 3%、每週 5%、回落 15%、同時風險 5%、同方向 3%、連賠冷靜、比特幣急動暫停。這些是硬性規定。' },
+  { id: 'risk', name: '風控長', role: '防守規則', who: ['風控長'], get desc() { const R = riskLim(); return '每日虧損 ' + pctN(R.day) + '、每週 ' + pctN(R.week) + '、回落 ' + pctN(R.halt) + '、同時風險 ' + pctN(R.open) + '、同方向 ' + pctN(R.side) + '、連賠冷靜、比特幣急動暫停。這些是硬性規定。'; } },
   { id: 'judge', name: '策略評審', role: '策略淘汰制', who: ['策略評審', '週報'], desc: '每種策略看最近 20 筆實戰：賺的加權、賠的降權、統計上確定賠錢才淘汰；淘汰後由影子單證明恢復才回歸。每週一出週報。' },
   { id: 'con', name: '反方審查', role: '找反對理由', who: ['反方審查'], desc: '每筆進場前列出反對理由，太多就不做，理由寫進筆記。門檻依影子單自動調整。' },
   { id: 'brain', name: '團隊大腦', role: '學習與守則', who: ['團隊大腦', '團隊守則'], desc: '把時光機、實戰、影子單的結果整理成守則。只有統計上站得住的條件才會變成「避開」或「偏好」。' },
@@ -52,7 +52,7 @@ function crewState(c) {
   if (c.id === 'trader') {
     if (P.length) return { st: 'on', task: '管理 ' + P.length + ' 筆單：' + P.slice(0, 4).map((p) => p.sym + ' ' + SIDE[p.side]).join('、') + (P.length > 4 ? ' 等' : '') };
     if (!on) return { st: 'idle', task: '你關掉了自己找單，等你交代' };
-    return { st: down ? 'off' : 'idle', task: down || '手上沒有單，等下一個值得做的訊號（24 小時已開 ' + dayTrades() + ' / ' + STRAT.dayN + ' 筆）' };
+    return { st: down ? 'off' : 'idle', task: down || '手上沒有單，等下一個值得做的訊號（24 小時已開 ' + dayTrades() + ' / ' + dayMax() + ' 筆）' };
   }
   if (c.id === 'risk') {
     const g = guard();
@@ -69,7 +69,7 @@ function crewState(c) {
   if (c.id === 'con') {
     const d0 = dayStart(now);
     const n = (TS.shadows || []).filter((x) => x.barT >= d0 && x.cat === 'con').length;
-    return { st: live ? 'on' : 'off', task: conMax() + ' 個以上反對理由就不做；今天擋下 ' + n + ' 筆' };
+    return { st: live ? 'on' : 'off', task: conMax() + ' 個以上反對理由就' + (isBold() ? '只用小量做' : '不做') + '；今天擋下 ' + n + ' 筆' };
   }
   if (c.id === 'brain') {
     const R = TS.rules || [];

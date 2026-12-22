@@ -47,7 +47,7 @@ function viewTeam() {
     const R = TS.rules || [];
     const head = sub === 'perf' ? pageHead('交易團隊　績效', W.length ? '這週 ' + W.length + ' 筆，合計 <span class="' + cls(wR) + '">' + L.fmtR(wR) + '</span>' : '這週還沒有結束的單', [['最近 20 筆平均', aR == null ? '—' : L.fmtR(aR), aR == null ? '' : cls(aR)], ['已結束', C.length + ' 筆']])
       : sub === 'risk' ? pageHead('交易團隊　風控', gd.block || TS.halt ? '<span class="accent">' + esc(gd.block || '團隊暫停中') + '</span>' : gd.mult < 1 ? '照常交易，但' + esc(gd.notes.join('、')) : '防守規則全部正常', [['今天', fPct(gd.dayF), cls(gd.dayF)], ['從高點回落', (gd.dd * 100).toFixed(1) + '%'], ['同時承擔風險', pc.toFixed(1) + '%']])
-        : pageHead('交易團隊　決策', '團隊怎麼決定做或不做', [['避開守則', R.filter((r) => r.kind === 'avoid').length], ['偏好守則', R.filter((r) => r.kind === 'prefer').length], ['預估門檻', L.fmtR(TS.tune ? TS.tune.est : 0.1)]]);
+        : pageHead('交易團隊　決策', '團隊怎麼決定做或不做', [['避開守則', R.filter((r) => r.kind === 'avoid').length], ['偏好守則', R.filter((r) => r.kind === 'prefer').length], ['預估門檻', L.fmtR(gateEst())]]);
     const parts = sub === 'perf' ? [stratHTML(), weekHTML(), P.acc(), P.explore(), P.journal()]
       : sub === 'risk' ? [P.guard(), P.sizing(), stressHTML()]
         : [P.sigs(), vetoHTML(), P.rules(), P.tm(), P.brain()];
@@ -97,6 +97,8 @@ function notes() {
   const out = F.slice(-40).reverse().map((x) => ({ t: x.t, who: x.who, text: x.text }));
   const now = Date.now();
   const ev = MACRO_CAL.filter((e) => e.t > now && e.t < now + 12 * 3600000);
+  const lf = lowFunds();
+  if (lf) out.unshift({ t: now, who: '資金', text: lf, ev: true });
   for (const e of ev) out.unshift({ t: now, who: '重大數據', text: fHM(e.t) + ' 公布「' + e.name + '」，前 30 分鐘到後 1 小時團隊不進場', ev: true });
   return out;
 }

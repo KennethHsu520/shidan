@@ -127,7 +127,12 @@ function brainCheck(sig) {
 }
 const CON_MAX = 3;
 const conMax = () => (TS.tune && TS.tune.con >= 3 && TS.tune.con <= 4 ? TS.tune.con : CON_MAX);
-const RISK = { haltRest: 86400000, day: 0.03, week: 0.05, halt: 0.15, open: 0.05, side: 0.03, streak: 4, cool: 3600000, shock: 0.015 };
+const RISK_SAFE = { haltRest: 86400000, day: 0.03, week: 0.05, halt: 0.15, open: 0.05, side: 0.03, streak: 4, cool: 3600000, shock: 0.015 };
+const RISK_BOLD = Object.assign({}, RISK_SAFE, { day: 0.06, week: 0.1, halt: 0.25, open: 0.08, side: 0.05, streak: 6, cool: 1800000 });
+const isBold = () => TS.bold !== false;
+const riskLim = () => (isBold() ? RISK_BOLD : RISK_SAFE);
+const pctN = (x) => Math.round(x * 100) + '%';
+const coolTxt = (R) => (R.cool >= 3600000 ? Math.round(R.cool / 3600000) + ' 小時' : Math.round(R.cool / 60000) + ' 分鐘');
 function riskOf(p) {
   if (p.sl == null) return p.margin;
   return Math.max(0, (p.side === 'long' ? p.entry - p.sl : p.sl - p.entry) * p.qty);
@@ -136,6 +141,7 @@ function teamClosed() {
   return TS.journal.filter((j) => !j.cancel && j.r != null && j.pnl != null && j.src !== 'deleg' && j.t1 && (!TS.resumeAt || j.t1 >= TS.resumeAt));
 }
 function guard() {
+  const RISK = riskLim();
   const now = nowT();
   const A = teamBudget().alloc;
   const C = teamClosed();
@@ -163,16 +169,16 @@ function guard() {
     saveTeam();
   }
   if (TS.halt && TS.haltAt && now - TS.haltAt >= RISK.haltRest) { TS.halt = false; TS.haltAt = 0; TS.resumeAt = now; TS.rehab = now; teamLog('暫停滿 24 小時，自動恢復交易；接下來 3 天用半量，回落從現在重新計算'); saveTeam(); }
-  if (dd >= RISK.halt && !TS.halt) { TS.halt = true; TS.haltAt = now; teamLog('團隊從高點回落超過額度的 15%，全部暫停 24 小時後自動恢復（你也可以按「恢復」）'); saveTeam(); }
+  if (dd >= RISK.halt && !TS.halt) { TS.halt = true; TS.haltAt = now; teamLog('團隊從高點回落超過額度的 ' + pctN(RISK.halt) + '，全部暫停 24 小時後自動恢復（你也可以按「恢復」）'); saveTeam(); }
   let block = null;
   const noPx = CLK == null ? teamPos().filter((p) => !(S.prices[p.sym] > 0)).map((p) => p.sym) : [];
-  if (TS.halt) block = '回落超過 15%，暫停到 ' + fHM((TS.haltAt || now) + RISK.haltRest) + ' 自動恢復';
+  if (TS.halt) block = '回落超過 ' + pctN(RISK.halt) + '，暫停到 ' + fHM((TS.haltAt || now) + RISK.haltRest) + ' 自動恢復';
   else if (noPx.length) block = '資料查核員：' + noPx.join('、') + ' 沒有報價，資料有問題先暫停進場';
-  else if (-dayF >= RISK.day) block = '今天已虧損額度的 3%，停到明天';
+  else if (-dayF >= RISK.day) block = '今天已虧損額度的 ' + pctN(RISK.day) + '，停到明天';
   else if (coolUntil > now) block = '連賠 ' + streak + ' 筆，冷靜到 ' + fHM(coolUntil);
   let mult = 1;
   const notes = [];
-  if (-weekF >= RISK.week) { mult *= 0.5; notes.push('最近 7 天虧超過 5%，半量'); }
+  if (-weekF >= RISK.week) { mult *= 0.5; notes.push('最近 7 天虧超過 ' + pctN(RISK.week) + '，半量'); }
   if (TS.rehab && now - TS.rehab < 3 * 86400000) { mult *= 0.5; notes.push('暫停後恢復的前 3 天，半量'); }
   if (wkend) { mult *= 0.5; notes.push('週末成交量小，半量'); }
   if (CLK == null && typeof CAL_UNTIL !== 'undefined' && now > CAL_UNTIL) { mult *= 0.5; notes.push('重大數據日曆過期，看不到數據公布時間，半量'); }
