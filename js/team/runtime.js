@@ -235,12 +235,12 @@ function addSignal(sym, s, k, mixed) {
   return teamTrade(sig, 'auto', true) ? sigDone(sig) : sigSkip(sig, sig.bcat || decCat(dec), sig.block || dec.why);
 }
 const gateEst = () => (isBold() ? 0 : TS.tune ? TS.tune.est : 0.1);
-const BOLD = { est: -0.15, estAv: -0.2, open: 6, avOpen: 3, avDay: 10, minRisk: 0.01, low: 300 };
+const BOLD = { est: -0.15, open: 10, avOpen: 6, avDay: 24, minRisk: 0.01, low: 300 };
 function learnPick(sig, open) {
   const dec = sig.dec;
   if (!dec || dec.est == null || (sig.replay && sig.replay.avgR < -0.3)) return { ok: false };
   const av = dec.avoid ? dec.avoid.length : 0;
-  if (av > 1 || dec.est < (av ? BOLD.estAv : BOLD.est)) return { ok: false };
+  if (dec.est < BOLD.est) return { ok: false };
   if (open >= BOLD.open) return { ok: false, busy: '試單已經有 ' + BOLD.open + ' 筆在場上' };
   if (av) {
     const from = nowT() - DAY;
@@ -325,7 +325,8 @@ function teamTrade(sig, mode, explore) {
     else if (bc.block && !(practice && bc.conBlock)) return no(bc.conBlock ? 'con' : 'brain', bc.block);
     if (sig.sym !== 'BTC' && g.btc > RISK.shock) return no('shock', '比特幣 15 分鐘內動了 ' + (g.btc * 100).toFixed(1) + '%，小幣先不進場');
     const small = smallCoin(sig);
-    if (small && sig.grade !== 'A' && sig.grade !== 'B') return no('small', '小幣（24 小時成交額不到 1,000 萬美元）只做 A、B 級訊號');
+    if (small && sig.grade !== 'A' && sig.grade !== 'B' && bold) { if (!explore) down.push('小幣 C 級，改成小量試單'); explore = true; }
+    else if (small && sig.grade !== 'A' && sig.grade !== 'B') return no('small', '小幣（24 小時成交額不到 1,000 萬美元）只做 A、B 級訊號');
     if (ask) {
       const sw = ST_W[sst] || 1;
       const mult = Math.max(0.25, g.mult * bc.mult * Math.min(1, sw)) * (small ? SMALL_MULT : 1);
@@ -394,7 +395,7 @@ function teamLev(riskUsd, distPct, room, side) {
 }
 function exploreWhy(sig) {
   const ex = exploreState();
-  return (ex.on ? '試單期（已完成 ' + ex.done + ' / ' + EXPLORE_N + ' 筆）：先小量什麼訊號都做，累積經驗' : isBold() ? '大膽學習：' + (sig.dec && sig.dec.avoid && sig.dec.avoid.length ? '碰到 1 條避開守則（' + L.label(sig.dec.avoid[0]) + '），小量做來驗證守則還對不對' : '沒有十足把握，小量做來累積經驗') : '探索：沒有碰到避開守則、預估不賠錢的單，小量做來驗證') + (sig.dec && sig.dec.est != null ? '。目前預估 ' + L.fmtR(sig.dec.est) : '');
+  return (ex.on ? '試單期（已完成 ' + ex.done + ' / ' + EXPLORE_N + ' 筆）：先小量什麼訊號都做，累積經驗' : isBold() ? '大膽學習：' + (sig.dec && sig.dec.avoid && sig.dec.avoid.length ? '碰到 ' + sig.dec.avoid.length + ' 條避開守則（' + L.label(sig.dec.avoid[0]) + (sig.dec.avoid.length > 1 ? ' 等' : '') + '），小量做來驗證守則還對不對' : '沒有十足把握，小量做來累積經驗') : '探索：沒有碰到避開守則、預估不賠錢的單，小量做來驗證') + (sig.dec && sig.dec.est != null ? '。目前預估 ' + L.fmtR(sig.dec.est) : '');
 }
 function learnFromClosed() {
   let changed = false;

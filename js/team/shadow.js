@@ -4,7 +4,7 @@ const SH_HOUR = 40;
 const SH_THIN = 0.25;
 const FEED_MAX = 300;
 const PRACTICE_GAP = 2 * 3600000;
-const VETO = { mixed: '方向打架', est: '預估不夠好', avoid: '符合避開守則', regime: '逆市場方向', replay: '重播結果太差', con: '反方審查', brain: '大方向、新聞或數據公布', guard: '防守規則', shock: '比特幣急動', small: '小幣只做 A、B 級', cap: '風險上限', chase: '價格跑掉不追', budget: '團隊額度', short: '買跌還沒解鎖', deleg: '讓給你的委託', off: '自己找單關閉', size: '金額太小', busy: '試單名額已滿', data: '資料有問題', bench: '策略淘汰', daycap: '每日筆數上限', other: '其他' };
+const VETO = { held: '手上已有同一個幣', mixed: '方向打架', est: '預估不夠好', avoid: '符合避開守則', regime: '逆市場方向', replay: '重播結果太差', con: '反方審查', brain: '大方向、新聞或數據公布', guard: '防守規則', shock: '比特幣急動', small: '小幣只做 A、B 級', cap: '風險上限', chase: '價格跑掉不追', budget: '團隊額度', short: '買跌還沒解鎖', deleg: '讓給你的委託', off: '自己找單關閉', size: '金額太小', busy: '試單名額已滿', data: '資料有問題', bench: '策略淘汰', daycap: '每日筆數上限', other: '其他' };
 const VETO_WHO = { mixed: '機會獵人', est: '機會獵人', avoid: '團隊守則', regime: '市場總監', replay: '時光機', con: '反方審查', brain: '市場總監', guard: '風控長', shock: '風控長', small: '風控長', cap: '風控長', budget: '風控長', chase: '交易員', short: '交易員', deleg: '交易員', off: '交易員', size: '交易員', busy: '交易員', data: '資料查核員', bench: '策略評審', daycap: '風控長', other: '交易員' };
 function cleanF(f) {
   if (!f || typeof f !== 'object') return null;
@@ -192,7 +192,7 @@ function vetoHTML() {
     '<div class="sub">還在跑 ' + pend + ' 筆　過去 7 天跑完 ' + vs.n + ' 筆' + (vs.avg != null ? '，被擋的單平均 <b class="' + cls(vs.avg) + '">' + L.fmtR(vs.avg) + '</b>' : '') + (tAvg != null ? '；團隊實際做的單平均 <b class="' + cls(tAvg) + '">' + L.fmtR(tAvg) + '</b>（' + C.length + ' 筆）' : '') + '</div>' +
     (rows ? '<h4 class="rh">每一關擋得對不對（過去 7 天）</h4><div class="list">' + rows + '</div>' : '') +
     (last ? '<h4 class="rh">最近沒做的訊號</h4><div class="list">' + last + '</div>' : '<div class="empty" style="margin-top:12px">還沒有。團隊每看到一個訊號但沒做，就會記在這裡。</div>') +
-    '<p class="say">' + (isBold() ? '現在是大膽學習：預估 ' + L.fmtR(0) + ' 以上就正常做；反方理由太多、跟市場體質相反、碰到 1 條避開守則的，改成 0.25% 小量試單；碰到 2 條以上避開守則、重播太差的才不做。下面的自動門檻在關掉大膽學習時使用。' : '') + '</p><p class="say">目前設定：反方理由 ' + conMax() + ' 個以上不做；預估要 ' + L.fmtR(TS.tune ? TS.tune.est : 0.1) + ' 以上才做。每小時依過去 7 天的影子單自動調整：反方審查擋下的單平均還賺 +0.10R（至少 20 筆）就放寬成 4 個；預估不夠好被擋的單平均還賺 +0.10R（至少 30 筆）門檻降到 +0.05R；團隊實際做的單平均賠 −0.05R 以上（至少 20 筆）就收緊到 +0.15R。</p>' +
+    '<p class="say">' + (isBold() ? '現在是大膽學習：預估 ' + L.fmtR(0) + ' 以上就正常做；反方理由太多、跟市場體質相反、碰到避開守則的、小幣 C 級的，改成小量試單；預估低於 ' + L.fmtR(BOLD.est) + '、重播太差的才不做。下面的自動門檻在關掉大膽學習時使用。' : '') + '</p><p class="say">目前設定：反方理由 ' + conMax() + ' 個以上不做；預估要 ' + L.fmtR(TS.tune ? TS.tune.est : 0.1) + ' 以上才做。每小時依過去 7 天的影子單自動調整：反方審查擋下的單平均還賺 +0.10R（至少 20 筆）就放寬成 4 個；預估不夠好被擋的單平均還賺 +0.10R（至少 30 筆）門檻降到 +0.05R；團隊實際做的單平均賠 −0.05R 以上（至少 20 筆）就收緊到 +0.15R。</p>' +
     '<p class="say">團隊沒做的每個訊號，都照同一套出場計畫在背後跑完（停損、賺 1R 打平、移動停損、最多 4 小時），不動用資金。某一關擋下的單平均還賺 +0.10R 以上，表示那一關可能擋太多；至少 10 筆才下結論。</p>' +
     '<p class="say">團隊經驗：時光機 ' + nSamp.toLocaleString() + ' 份、實戰 ' + nLive + ' 筆（一筆算 3 份）、影子單 ' + nSh + ' 筆（一筆算 1 份，跟時光機重疊的時間不重複算）。</p></section>';
 }

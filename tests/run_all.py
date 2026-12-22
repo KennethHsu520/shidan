@@ -373,6 +373,9 @@ def bold_checks(pg):
       out.bad = go1(true, -0.4);
       out.av1 = go1(true, 0.05, [rule('vol', 'low')]);
       out.av2 = go1(true, 0.05, [rule('vol', 'low'), rule('rsi', 'low')]);
+      out.avBad = go1(true, -0.3, [rule('vol', 'low')]);
+      out.small = go1(true, 0.05, [], { f: { liq: 'small' } });
+      out.smallSafe = go1(false, 0.05, [], { f: { liq: 'small' } });
       out.replay = go1(true, 0.05, [], { rep: -0.5 });
       out.con = go1(true, 0.05, [], { brain: { block: '反方審查：找到 3 個反對理由，不做', conBlock: true, con: ['a', 'b', 'c'], mult: 1, notes: [] } });
       out.macro = go1(true, 0.05, [], { brain: { block: '重大數據公布前後', con: [], mult: 1, notes: [] } });
@@ -382,15 +385,15 @@ def bold_checks(pg):
       out.tinySafe = go1(false, 0.05, [], { cash: 107, dist: 0.03, brain: { con: [], mult: 0.25, notes: [] } });
       out.tooRisky = go1(true, 0.05, [], { cash: 60, dist: 0.05 });
       reset(5000); const q = [];
-      for (let i = 0; i < 5; i++) q.push(go1(true, 0.05, [rule('vol', 'low')], { keep: true }));
+      for (let i = 0; i < 8; i++) q.push(go1(true, 0.05, [rule('vol', 'low')], { keep: true }));
       out.quota = q.map((x) => x.did + (x.cat || ''));
       for (const j of TS.journal) if (j.av) { j.r = -1; j.t1 = Date.now(); j.riskReal = 0; j.pnl = 0; }
-      for (let i = 0; i < 7; i++) TS.journal.push(Object.assign({}, TS.journal[TS.journal.length - 1], { id: 860000 + i }));
+      for (let i = 0; i < 18; i++) TS.journal.push(Object.assign({}, TS.journal[TS.journal.length - 1], { id: 860000 + i }));
       state.positions = [];
       out.quotaDay = go1(true, 0.05, [rule('vol', 'low')], { keep: true }).cat;
       reset(5000);
-      const w = []; for (let i = 0; i < 8; i++) w.push(go1(true, -0.1, [], { keep: true }).did);
-      out.open6 = w.filter((x) => x === 'try').length;
+      const w = []; for (let i = 0; i < 12; i++) w.push(go1(true, -0.1, [], { keep: true }).did);
+      out.nsym = syms.length; out.open6 = w.filter((x) => x === 'try').length;
       guard = g0;
       const loss = (tot, bold) => { reset(1000); TS.bold = bold; TS.resumeAt = 0; const t = new Date(); t.setHours(0, 0, 0, 0); const at = Math.min(Date.now(), t.getTime() + 1000); TS.journal = [{ id: 1, t0: at, t1: at, sym: 'BTC', type: 'fib', side: 'long', src: 'auto', r: -1, riskReal: tot, pnl: -1 }]; const b = guard().block; TS.halt = false; TS.haltAt = 0; return b; };
       out.day = [loss(0.04, false), loss(0.04, true), loss(0.065, true)];
@@ -408,11 +411,12 @@ def bold_checks(pg):
     s = r['safe']
     check('大膽學習：關掉時跟以前一樣保守（預估 +0.05 只試單、預估偏負和碰到避開守則不做）', [x['did'] for x in s] == ['try', 'no', 'no'], s)
     check('大膽學習：預估不賠就做正式單，風險比試單大', r['go']['did'] == 'go' and r['go']['risk'] > 0.005, r['go'])
-    check('大膽學習：預估略負、碰到 1 條避開守則用 0.25% 小量做', r['weak']['did'] == 'try' and abs(r['weak']['risk'] - 0.0025) < 1e-9 and r['av1']['did'] == 'try' and r['av1']['av'] and abs(r['av1']['risk'] - 0.0025) < 1e-9, [r['weak'], r['av1']])
-    check('大膽學習：明顯會賠的還是不做（預估太差、2 條避開守則、重播太差），記成影子單', [r[k]['did'] for k in ('bad', 'av2', 'replay')] == ['no'] * 3 and [r[k]['cat'] for k in ('bad', 'av2', 'replay')] == ['est', 'avoid', 'replay'], [r['bad'], r['av2'], r['replay']])
+    check('大膽學習：預估略負、碰到避開守則（不管幾條）用 0.25% 小量做', r['weak']['did'] == 'try' and abs(r['weak']['risk'] - 0.0025) < 1e-9 and r['av1']['did'] == 'try' and r['av1']['av'] and abs(r['av1']['risk'] - 0.0025) < 1e-9 and r['av2']['did'] == 'try' and r['av2']['av'], [r['weak'], r['av1'], r['av2']])
+    check('大膽學習：明顯會賠的還是不做（預估太差、碰到守則又預估太差、重播太差），記成影子單', [r[k]['did'] for k in ('bad', 'avBad', 'replay')] == ['no'] * 3 and [r[k]['cat'] for k in ('bad', 'avBad', 'replay')] == ['est', 'avoid', 'replay'], [r['bad'], r['avBad'], r['replay']])
+    check('大膽學習：小幣 C 級用更小量做，關掉時照舊不做', r['small']['did'] == 'try' and abs(r['small']['risk'] - 0.00125) < 1e-9 and r['smallSafe'] == {'did': 'no', 'cat': 'small'}, [r['small'], r['smallSafe']])
     check('大膽學習：反方理由多、跟市場體質相反改成小量做；重大數據、逆比特幣方向照樣不做', r['con']['did'] == 'try' and r['regOff']['did'] == 'try' and r['macro'] == {'did': 'no', 'cat': 'brain'} and r['against'] == {'did': 'no', 'cat': 'regime'}, [r['con'], r['regOff'], r['macro'], r['against']])
     check('大膽學習：額度小時用最小下單金額，單筆風險不超過 1%；超過就不做並寫出真正原因', r['tiny']['did'] == 'go' and r['tiny']['amt'] >= 10 and r['tiny']['real'] <= 0.0101 and r['tinySafe'] == {'did': 'no', 'cat': 'size'} and r['tooRisky'] == {'did': 'no', 'cat': 'size'}, [r['tiny'], r['tinySafe'], r['tooRisky']])
-    check('大膽學習：避開守則的試單同時最多 3 筆、一天 10 筆；試單同時最多 6 筆', r['quota'] == ['try'] * 3 + ['nobusy'] * 2 and r['quotaDay'] == 'busy' and r['open6'] == 6, [r['quota'], r['quotaDay'], r['open6']])
+    check('大膽學習：避開守則的試單同時最多 6 筆、一天 24 筆；試單同時最多 10 筆', r['quota'] == ['try'] * 6 + ['nobusy'] * 2 and r['quotaDay'] == 'busy' and r['open6'] == min(10, r['nsym']), [r['quota'], r['quotaDay'], r['open6']])
     check('大膽學習：一天虧損上限 3% 變 6%，超過照樣停', bool(r['day'][0]) and not r['day'][1] and bool(r['day'][2]) and '15%' in (r['halt'] or ''), [r['day'], r['halt']])
     check('大膽學習：額度太少會提醒補錢、夠了就不提醒', r['low'] and '107' in r['low'] and r['rich'] is None, [r['low'], r['rich']])
     check('大膽學習：開關可用、存檔後還在，全隊收到指示', r['persist'] == [False, True] and r['hello'] == [True, True] and r['ui'] == [True, 'true', False, 'false', True], [r['persist'], r['hello'], r['ui']])
