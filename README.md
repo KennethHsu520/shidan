@@ -41,6 +41,18 @@
 - `js/main.js`：啟動
 - `icons/`：網頁與主畫面圖示
 
+## 台股版
+
+`tw.html` 是獨立一頁，跟加密貨幣共用 `css/app.css`、`js/core/engine.js`、`js/app/chart.js`、`js/app/sync.js`、`js/app/lesson-ui.js`；頁首的切換在 `js/core/market-switch.js`。
+
+- `js/tw/rules.js` 交易規則（漲跌停、手續費、證交稅、融資融券、升降單位）、`universe.js` 股票名單與行事曆、`engine.js` 帳戶與撮合
+- `js/tw/brain.js` 團隊大腦（10 種短線策略、動能排名、時光機）、`team.js` 團隊執行、`team-view.js` 團隊頁
+- `js/tw/data.js` 行情（鉅亨網、富果、FinMind、證交所）、`trade.js` 交易頁、`pages.js` 其他頁、`learn.js` 課程、`main.js` 啟動
+- `tools/tw-data.mjs` 證交所每日資料，由 `tw-data.yml` 放到 `tw-data` 分支；`tools/tw-runner.mjs` 雲端團隊，由 `tw-team.yml` 執行
+- 額度分配在 `brain.js` 的 `SLEEVE`、動能設定在 `MOM`
+- 測試：`python3 tests/tw_all.py <名稱>` 可以只跑一段，名稱在檔案最上面的 `NAMES`
+- 每年 12 月要更新 `universe.js` 的休市日與行事曆
+
 ## 雲端團隊
 
 - `.github/workflows/team.yml`：每小時執行一次，用無頭瀏覽器打開這個網站，讓團隊用真實行情工作 50 分鐘，資料經由 Gist 同步
