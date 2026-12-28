@@ -31,6 +31,12 @@ jobs:
         run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/kronos.yml/dispatches" -f ref=main || true
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: 順便啟動台股的資料和團隊
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/tw-data.yml/dispatches" -f ref=main || true
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/tw-team.yml/dispatches" -f ref=main || true
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: 安裝瀏覽器控制工具
         run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
       - name: 讓團隊工作 50 分鐘

@@ -1,4 +1,5 @@
-const SY = { key: 'gaoqian.sync', file: 'gaoqian-sync.json', hbFile: 'gaoqian-hb.json', hb: null, remote: null, busy: false, err: null, lastPush: 0, lastPull: 0, etag: null, pending: null };
+const SY = { key: 'gaoqian.sync', tkey: 'gaoqian.team', shkey: 'gaoqian.shadow', flag: 'gaoqian.synced', desc: '搞錢 模擬交易同步資料', file: 'gaoqian-sync.json', hbFile: 'gaoqian-hb.json', hb: null, remote: null, busy: false, err: null, lastPush: 0, lastPull: 0, etag: null, pending: null };
+if (typeof SYNC_CFG === 'object') Object.assign(SY, SYNC_CFG);
 const TOKRE = /^(github_pat_[A-Za-z0-9_]{20,250}|ghp_[A-Za-z0-9]{30,60})$/;
 function syRead() { try { const c = JSON.parse(localStorage.getItem(SY.key)); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; } }
 function syWrite(c) { try { localStorage.setItem(SY.key, JSON.stringify(c)); } catch (e) { SY.err = '這台裝置存不了同步設定'; } }
@@ -6,7 +7,7 @@ function syDev() { if (RUNNER) return 'runner'; const c = syRead(); if (!c.dev) 
 function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + str.length.toString(36); }
 function syLocal() {
   const a = localStorage.getItem(KEY) || '';
-  const tm = localStorage.getItem('gaoqian.team') || '';
+  const tm = localStorage.getItem(SY.tkey) || '';
   let ha = a, ht = tm;
   try { const o = JSON.parse(a); delete o.lastSeen; delete o.lastPrices; delete o.coinCache; delete o.peak; delete o.maxDD; ha = JSON.stringify(o); } catch (e) { ha = a; }
   try { const o = JSON.parse(tm); if (o) { o.lastRun = Math.floor((o.lastRun || 0) / 600000); ht = JSON.stringify(o); } } catch (e) { ht = tm; }
@@ -50,8 +51,8 @@ function syApply(d) {
   try { JSON.parse(d.a); if (d.tm) JSON.parse(d.tm); } catch (e) { SY.err = '雲端資料格式不對，沒有套用'; return false; }
   SY.applying = true;
   localStorage.setItem(KEY, d.a);
-  if (d.tm) localStorage.setItem('gaoqian.team', d.tm); else localStorage.removeItem('gaoqian.team');
-  if (typeof d.sh === 'string' && d.sh.length < 3000000) { try { localStorage.setItem('gaoqian.shadow', shMerge(localStorage.getItem('gaoqian.shadow') || '', d.sh)); } catch (e) { SY.err = null; } }
+  if (d.tm) localStorage.setItem(SY.tkey, d.tm); else localStorage.removeItem(SY.tkey);
+  if (SY.shkey && typeof d.sh === 'string' && d.sh.length < 3000000) { try { localStorage.setItem(SY.shkey, shMerge(localStorage.getItem(SY.shkey) || '', d.sh)); } catch (e) { SY.err = null; } }
   const c = syRead(); c.h = d.h; c.t = d.t; c.pushedH = d.h; c.ready = true; syWrite(c);
   return true;
 }
@@ -59,7 +60,7 @@ function syPayload() {
   const L0 = syLocal();
   const c = syRead();
   let sh = '';
-  try { sh = localStorage.getItem('gaoqian.shadow') || ''; } catch (e) { sh = ''; }
+  try { sh = (SY.shkey && localStorage.getItem(SY.shkey)) || ''; } catch (e) { sh = ''; }
   return { v: 1, t: c.t || Date.now(), h: L0.h, dev: syDev(), a: L0.a, tm: L0.tm, sh };
 }
 function shMerge(a, b) {
@@ -87,7 +88,7 @@ async function syPush(force) {
     const r = await syFetchRemote(true);
     if (r && typeof r === 'object' && r.h !== d.h && r.h !== c.pushedH && r.t > (c.t || 0)) {
       SY.busy = false;
-      if (syApply(r)) { try { sessionStorage.setItem('gaoqian.synced', '1'); } catch (e) { SY.err = null; } location.reload(); }
+      if (syApply(r)) { try { sessionStorage.setItem(SY.flag, '1'); } catch (e) { SY.err = null; } location.reload(); }
       return;
     }
     const res = await gh('/gists/' + c.gist, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { [SY.file]: { content: JSON.stringify(d) } } }) });
@@ -118,7 +119,7 @@ async function syPullApply(reason) {
     if (d.h === L0.h || d.t <= (c.t || 0)) return false;
     if (!syApply(d)) return false;
     if (reason === 'boot' && !SY.booted) { SY.applying = false; return true; }
-    try { sessionStorage.setItem('gaoqian.synced', '1'); } catch (e) { SY.err = null; }
+    try { sessionStorage.setItem(SY.flag, '1'); } catch (e) { SY.err = null; }
     location.reload();
     return true;
   } catch (e) { SY.err = e.message === 'auth' ? 'GitHub 權杖失效或權限不足，請重新連線' : '讀不到雲端資料，先用這台的資料'; return false; }
@@ -150,7 +151,7 @@ async function syConnect(tok) {
       if (d && typeof d === 'object') { SY.pending = d; return renderSync(); }
     }
     SY.busy = true;
-    const res = await gh('/gists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: '搞錢 模擬交易同步資料', public: false, files: { [SY.file]: { content: JSON.stringify(syPayload()) } } }) });
+    const res = await gh('/gists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: SY.desc, public: false, files: { [SY.file]: { content: JSON.stringify(syPayload()) } } }) });
     if (!res.ok) throw new Error(res.status === 403 || res.status === 404 ? 'auth' : 'http');
     const g = await res.json();
     const c3 = syRead(); c3.gist = g.id; c3.ready = true; c3.pushedH = syLocal().h; c3.h = c3.pushedH; c3.t = Date.now(); c3.lastOk = Date.now(); syWrite(c3);

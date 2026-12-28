@@ -1,0 +1,49 @@
+name: 台股雲端團隊
+
+on:
+  schedule:
+    - cron: '20 0 * * 1-5'
+    - cron: '40 9 * * 1-5'
+    - cron: '40 13 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tw-team
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 檢查資料來源連線
+        run: |
+          curl -s -o /dev/null -w "鉅亨網行情 %{http_code}\n" "https://ws.api.cnyes.com/ws/api/v1/quote/quotes/TWS:2330:STOCK" || true
+          curl -s -o /dev/null -w "FinMind %{http_code}\n" "https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockPrice&data_id=2330&start_date=2026-12-01" || true
+      - name: 取回上次的歷史資料
+        uses: actions/cache/restore@v4
+        with:
+          path: tw-cache
+          key: tw-hist-${{ github.run_id }}
+          restore-keys: tw-hist-
+      - name: 安裝瀏覽器控制工具
+        run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+      - name: 讓台股團隊工作
+        id: team
+        run: node tools/tw-runner.mjs
+        env:
+          GAOQIAN_TOKEN: ${{ secrets.GAOQIAN_TOKEN }}
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+      - name: 留下歷史資料給下次用（只有公開行情，沒有帳戶內容）
+        if: steps.team.outputs.changed == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: tw-cache
+          key: tw-hist-${{ github.run_id }}

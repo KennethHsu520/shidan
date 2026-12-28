@@ -1,3 +1,4 @@
+const CW = () => (typeof chartWords === 'function' ? chartWords() : { long: '買漲', short: '買跌', hint: WIDE.matches ? '滾輪縮放　拖曳看紀錄　點圖鎖定價格　拖線改停損停利　快捷鍵 B 買漲、S 買跌' : '點圖看價格　左右滑看紀錄　兩指縮放　按住線可拖' });
 function markChart() { S.chartDirty = true; }
 const G = { pts: new Map(), lines: [], geom: null };
 function drawChart() {
@@ -187,14 +188,14 @@ function drawChart() {
   for (const o of state.orders) {
     if (o.sym !== sym) continue;
     const p = S.drag && S.drag.kind === 'ord' && S.drag.id === o.id ? S.drag.price : o.limit;
-    hline(p, accent, [4, 3], '掛單' + (o.side === 'long' ? '買漲 ' : '買跌 ') + fU(o.amount) + '　按住可拖', 'ord', o.id);
+    hline(p, accent, [4, 3], '掛單' + CW()[o.side] + ' ' + fU(o.amount) + '　按住可拖', 'ord', o.id);
   }
   for (const p of curPos()) {
     const eq = E.equity(state, S.prices);
     const xe = xOfT(p.t0);
     if (xe != null && p.entry > lo && p.entry < hi) tri(xe, p.side === 'long' ? y(p.entry) + 3 : y(p.entry) - 3, p.side === 'long', p.side === 'long' ? up : down);
     const isT = p.owner === 'team';
-    hline(p.entry, ink, [2, 3], (isT ? '團隊進場 ' : '進場 ') + (p.side === 'long' ? '買漲' : '買跌'), 'entry', p.id);
+    hline(p.entry, ink, [2, 3], (isT ? '團隊進場 ' : '進場 ') + CW()[p.side], 'entry', p.id);
     if (isT) {
       if (p.sl != null) hline(p.sl, down, [6, 4], '團隊停損' + (p.be ? '（已移到打平）' : ''), null, p.id);
       if (p.tp != null) hline(p.tp, up, [6, 4], '團隊停利', null, p.id);
@@ -259,7 +260,7 @@ function drawChart() {
     g.fillStyle = rise ? up : down; g.fillText(fPct(kc.c / kc.o - 1), xx, 11);
   } else if (!state.settings.gestured) {
     g.fillStyle = muted; g.font = '11px ' + font;
-    g.fillText(WIDE.matches ? '滾輪縮放　拖曳看紀錄　點圖鎖定價格　拖線改停損停利　快捷鍵 B 買漲、S 買跌' : '點圖看價格　左右滑看紀錄　兩指縮放　按住線可拖', 2, 11);
+    g.fillText(CW().hint, 2, 11);
   }
 }
 

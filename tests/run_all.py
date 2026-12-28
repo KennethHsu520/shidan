@@ -518,15 +518,43 @@ def runner_tests(portA, portB):
     stopB()
     stopA()
 
-port = 8801
-for fn, args in [(engine_tests, ()), (signal_tests, ()), (ui_tests, (390, 844)), (ui_tests, (1440, 900)), (team_tests, ()), (live_tests, ()), (runner_tests, ())]:
+SECTIONS = {
+    'engine': lambda p: engine_tests(),
+    'signals': lambda p: signal_tests(),
+    'ui-mobile': lambda p: ui_tests(390, 844, p),
+    'ui-desktop': lambda p: ui_tests(1440, 900, p),
+    'team': lambda p: team_tests(p),
+    'live': lambda p: live_tests(p),
+    'runner': lambda p: runner_tests(p, p + 1),
+}
+def run_one(name):
     try:
-        if fn is runner_tests: p0 = port; port += 2; fn(p0, p0 + 1)
-        elif fn in (engine_tests, signal_tests): fn()
-        else: p0 = port; port += 1; fn(*args, p0)
+        SECTIONS[name](8801 + list(SECTIONS).index(name) * 3)
     except Exception as e:
-        check(fn.__name__ + ' 執行', False, repr(e)[:300])
+        check(name + ' 執行', False, repr(e)[:300])
+    pw.stop()
+    fail = [r for r in RESULTS if not r[1]]
+    print('小計 %d %d' % (len(RESULTS), len(fail)))
+    sys.exit(1 if fail else 0)
+
+if len(sys.argv) > 1 and sys.argv[1] in SECTIONS:
+    run_one(sys.argv[1])
 pw.stop()
-fail = [r for r in RESULTS if not r[1]]
-print('\n共 %d 項，通過 %d 項，失敗 %d 項' % (len(RESULTS), len(RESULTS) - len(fail), len(fail)))
-sys.exit(1 if fail else 0)
+import concurrent.futures as cf
+import tw_all
+HERE = os.path.dirname(os.path.abspath(__file__))
+JOBS = [('加密貨幣 ' + n, [sys.executable, os.path.join(HERE, 'run_all.py'), n]) for n in SECTIONS] + [('台股 ' + n, c) for n, c in tw_all.jobs()]
+def job(j):
+    r = subprocess.run(j[1], capture_output=True, text=True, timeout=900, cwd=ROOT)
+    return j[0], r
+total = bad = 0
+with cf.ThreadPoolExecutor(int(os.environ.get('TEST_JOBS', '3'))) as ex:
+    for name, r in ex.map(job, JOBS):
+        print('\n== ' + name)
+        L = r.stdout.splitlines()
+        m = [x for x in L if x.startswith('小計 ')]
+        print('\n'.join(x for x in L if not x.startswith('小計 ')))
+        if m: a, b = map(int, m[-1].split()[1:]); total += a; bad += b
+        else: total += 1; bad += 1; print('失敗 ' + name + ' 沒有跑完　' + r.stderr[-600:])
+print('\n共 %d 項，通過 %d 項，失敗 %d 項' % (total, total - bad, bad))
+sys.exit(1 if bad else 0)

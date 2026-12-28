@@ -1,0 +1,44 @@
+name: 台股每日資料
+
+on:
+  schedule:
+    - cron: '10 0 * * 1-5'
+    - cron: '15 6,7,8,10,13 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tw-data
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 取回上次的資料
+        run: |
+          mkdir -p out
+          if git fetch -q origin tw-data; then
+            git --work-tree=out checkout FETCH_HEAD -- . && git reset -q
+          fi
+      - name: 讀證交所公開資料
+        id: data
+        run: node tools/tw-data.mjs out
+      - name: 有變動才上傳
+        if: steps.data.outputs.changed == '1'
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b tw-data
+          git add -A
+          git -c user.name='gaoqian-bot' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "台股每日資料 $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" tw-data
+        env:
+          GH_TOKEN: ${{ github.token }}

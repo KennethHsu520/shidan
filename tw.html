@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://ws.api.cnyes.com https://api.cnyes.com https://api.finmindtrade.com https://api.fugle.tw wss://api.fugle.tw https://raw.githubusercontent.com https://api.github.com https://gist.githubusercontent.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F7F6F2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="搞錢 台股">
+<meta name="referrer" content="no-referrer">
+<title>搞錢 台股模擬交易</title>
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/tw.css">
+<script src="js/core/market-switch.js"></script>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><span class="mk" aria-hidden="true">搞</span><span class="wm">搞錢<small>模擬交易</small></span><nav class="mkt" aria-label="選擇市場"><a href="./" data-m="crypto">加密貨幣</a><a href="tw.html" data-m="tw" class="on" aria-current="page">台股</a></nav></div>
+    <button class="eqbox" id="eqBox" type="button" data-act="book" aria-label="總資產，點開看持倉"><small>總資產 元</small><b id="eqVal">—</b><small id="eqSub"></small></button>
+    <div class="top-right">
+      <span class="hdtick" id="hdTick"></span>
+      <span class="feed" id="feed" data-m="connecting"><i></i><span id="feedTxt">連線中</span></span>
+      <button class="ib nbtn" id="noteBtn" type="button" data-act="notes" aria-label="通知"></button>
+    </div>
+  </header>
+  <main id="view"></main>
+  <nav class="tabs" aria-label="主選單">
+    <a href="#home" data-v="home">總覽</a>
+    <a href="#trade" data-v="trade">交易</a>
+    <a href="#team" data-v="team">團隊</a>
+    <a href="#research" data-v="research">研究</a>
+    <a href="#account" data-v="account">帳戶</a>
+  </nav>
+  <footer class="sbar" id="sbar" aria-label="系統狀態"></footer>
+  <div class="layer" id="page" hidden>
+    <div class="page-top"><span class="sub" id="pageTitle">搞錢</span><button type="button" data-act="pclose">關閉</button></div>
+    <div class="bar"><i id="pageBar" style="width:0%"></i></div>
+    <div class="page-body" id="pageBody"></div>
+    <div class="page-foot" id="pageFoot" hidden></div>
+  </div>
+  <div class="layer" id="sheet" hidden>
+    <div class="backdrop"></div>
+    <div class="sheet" id="sheetBody" role="dialog" aria-modal="true"></div>
+  </div>
+  <div id="toast" aria-live="polite"></div>
+</div>
+<script src="js/core/engine.js"></script>
+<script src="js/core/team-signals.js"></script>
+<script src="js/tw/rules.js"></script>
+<script src="js/tw/universe.js"></script>
+<script src="js/tw/engine.js"></script>
+<script src="js/tw/brain.js"></script>
+<script src="js/tw/learn.js"></script>
+<script src="js/tw/base.js"></script>
+<script src="js/app/sync.js"></script>
+<script src="js/tw/data.js"></script>
+<script src="js/app/chart.js"></script>
+<script src="js/tw/trade.js"></script>
+<script src="js/tw/pages.js"></script>
+<script src="js/app/lesson-ui.js"></script>
+<script src="js/tw/team.js"></script>
+<script src="js/tw/team-view.js"></script>
+<script src="js/tw/main.js"></script>
+</body>
+</html>

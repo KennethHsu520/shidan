@@ -16,11 +16,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<script src="js/core/market-switch.js"></script>
 </head>
 <body>
 <div id="app">
   <header class="top">
-    <div class="brand"><span class="mk" aria-hidden="true">搞</span><span class="wm">搞錢<small>模擬交易</small></span></div>
+    <div class="brand"><span class="mk" aria-hidden="true">搞</span><span class="wm">搞錢<small>模擬交易</small></span><nav class="mkt" aria-label="選擇市場"><a href="./" data-m="crypto" class="on" aria-current="page">加密貨幣</a><a href="tw.html" data-m="tw">台股</a></nav></div>
     <button class="eqbox" id="eqBox" type="button" data-act="book" aria-label="總資產，點開看持倉"><small>總資產 USDT</small><b id="eqVal">—</b><small id="eqSub"></small></button>
     <div class="top-right">
       <span class="hdtick" id="hdTick"></span>
@@ -61,6 +62,7 @@
 <script src="js/app/chart.js"></script>
 <script src="js/app/trade-view.js"></script>
 <script src="js/app/pages.js"></script>
+<script src="js/app/lesson-ui.js"></script>
 <script src="js/app/actions.js"></script>
 <script src="js/team/state.js"></script>
 <script src="js/team/market-data.js"></script>

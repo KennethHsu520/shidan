@@ -17,5 +17,7 @@ jobs:
           gh api -X PUT "repos/${{ github.repository }}/actions/workflows/team.yml/enable"
           gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keepalive.yml/enable"
           gh api -X PUT "repos/${{ github.repository }}/actions/workflows/kronos.yml/enable"
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/tw-data.yml/enable"
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/tw-team.yml/enable"
         env:
           GH_TOKEN: ${{ github.token }}
