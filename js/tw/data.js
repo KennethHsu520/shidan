@@ -1,5 +1,5 @@
 const CLOUD = 'https://raw.githubusercontent.com/kennethhsu520/shidan/tw-data/';
-const HIST_FROM = '2022-06-01';
+const HIST_FROM = '2021-12-29';
 const DT = { raw: {}, h: {}, ix: null, rev: {}, B: null, busy: false, done: 0, of: 0, wait: 0, err: null, cloud: null, last: null, src: null, fund: {}, ex: [], qErr: 0, qOk: 0, tx: null, news: [] };
 
 const IDB = {
@@ -21,6 +21,10 @@ const IDB = {
       q.onsuccess = () => { const c = q.result; if (!c) return ok(out); out[c.key] = c.value; c.continue(); };
       q.onerror = () => no(new Error('idb'));
     });
+  },
+  async get(k) {
+    const db = await IDB.open();
+    return new Promise((ok, no) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => no(new Error('idb')); });
   },
   async set(k, v) {
     try {
@@ -73,8 +77,10 @@ async function finmind(dataset, id, start) {
   try {
     const d = await getJSON(u, k ? { headers: { Authorization: 'Bearer ' + k } } : null, 25000);
     if (!d || d.status !== 200 || !Array.isArray(d.data)) throw new Error('bad');
+    DT.fmBad = 0;
     return d.data;
   } catch (e) {
+    if (!e.status && e.message !== 'bad' && navigator.onLine !== false) { DT.fmBad = (DT.fmBad || 0) + 1; if (DT.fmBad >= 5) { DT.fmBad = 0; DT.wait = (Math.floor(Date.now() / 3600000) + 1) * 3600000 + 5000; } }
     if (e.status === 402 || e.status === 403 || e.status === 429) DT.wait = Date.now() + (e.status === 403 ? 1900000 : (3600000 - (Date.now() % 3600000)) + 5000);
     throw e;
   }
@@ -94,7 +100,7 @@ function P_INST(a) {
 }
 const P_MG = (a) => a.filter((r) => r && r.date).map((r) => [r.date, +r.MarginPurchaseTodayBalance || 0, +r.ShortSaleTodayBalance || 0]);
 function P_REV(a, sym) {
-  const L = a.filter((r) => r && +r.revenue > 0 && r.revenue_year && r.revenue_month).map((r) => ({ m: r.revenue_year + '-' + z2(r.revenue_month), v: +r.revenue })).sort((p, q) => (p.m < q.m ? -1 : 1));
+  const L = a.filter((r) => r && +r.revenue > 0 && r.revenue_year && r.revenue_month).map((r) => ({ m: r.revenue_year + '-' + z2(r.revenue_month), v: +r.revenue, c: /^\d{4}-\d{2}-\d{2}$/.test(r.create_time) ? r.create_time : '' })).sort((p, q) => (p.m < q.m ? -1 : 1));
   const by = {};
   for (const x of L) by[x.m] = x.v;
   const lag = R.sector(sym) === 'fin' ? '15' : '10';
@@ -102,7 +108,8 @@ function P_REV(a, sym) {
     const y = +x.m.slice(0, 4), mo = +x.m.slice(5);
     const prev = by[y - 1 + '-' + z2(mo)];
     const ny = mo === 12 ? y + 1 : y, nm2 = mo === 12 ? 1 : mo + 1;
-    return { m: x.m, v: x.v, yoy: prev > 0 ? x.v / prev - 1 : null, at: ny + '-' + z2(nm2) + '-' + lag };
+    const ym = ny + '-' + z2(nm2);
+    return { m: x.m, v: x.v, yoy: prev > 0 ? x.v / prev - 1 : null, at: x.c.slice(0, 7) === ym ? x.c : ym + '-' + lag };
   });
 }
 const P_DV = (a) => a.filter((r) => r && r.date && +r.before_price > 0 && +(r.after_price || r.reference_price) > 0).map((r) => [r.date, +(r.after_price || r.reference_price) / +r.before_price, +r.before_price, +(r.after_price || r.reference_price)]).filter((r) => r[1] > 0.05 && r[1] < 20 && Math.abs(r[1] - 1) > 0.0005);
@@ -127,9 +134,12 @@ async function pull(kind, sym) {
   const k = RK(kind, sym);
   const cur = DT.raw[k];
   const inc = cur && cur.rows.length && (kind === 'px' || kind === 'in' || kind === 'mg');
-  const from = inc ? R.addDays(cur.rows[cur.rows.length - 1][0], 1) : kind === 'rv' ? '2021-01-01' : HIST_FROM;
-  const a = await finmind(D.ds, sym === 'IX' ? 'TAIEX' : sym, from);
-  const rows = D.parse(a, sym);
+  const from = inc ? R.addDays(cur.rows[cur.rows.length - 1][0], 1) : kind === 'rv' ? '2020-06-01' : HIST_FROM;
+  let rows = null;
+  if (kind === 'px' && !(DT.cdBad >= 4 && Date.now() - DT.cdT < 600000)) {
+    try { rows = await cnDaily(sym, from); DT.cdBad = 0; } catch (e) { DT.cdBad = (DT.cdBad || 0) + 1; DT.cdT = Date.now(); }
+  }
+  if (!rows) rows = D.parse(await finmind(D.ds, sym === 'IX' ? 'TAIEX' : sym, from), sym);
   DT.raw[k] = { rows: inc ? mergeRows(cur.rows, rows) : rows, chk: Date.now() };
   await IDB.set(k, DT.raw[k]);
   return rows.length;
@@ -141,7 +151,7 @@ function needs() {
   const after = R.minuteOf(now);
   const held = new Set(state.positions.map((p) => p.sym).concat([state.settings.sym]));
   const order = R.LIST.slice().sort((a, b) => (held.has(b) ? 1 : 0) - (held.has(a) ? 1 : 0));
-  for (const kind of ['px', 'dv', 'sp', 'rv', 'in', 'mg']) {
+  for (const kind of ['px', 'sp', 'dv', 'in', 'rv', 'mg']) {
     const D = DSETS[kind];
     const list = kind === 'px' ? ['IX'].concat(order) : order;
     for (const s of list) {
@@ -152,8 +162,8 @@ function needs() {
       if (D.daily) {
         const last = c.rows.length ? c.rows[c.rows.length - 1][0] : '';
         const today = day === R.dayKey(now);
-        const ready = !today || (kind === 'px' ? after >= 17 * 60 + 30 : after >= 21 * 60 + 30);
-        if (last < day && age > (ready ? 1800000 : 6 * 3600000) && (ready || last < R.prevDay(day))) out.push([kind, s]);
+        const ready = !today || after >= (kind === 'px' ? 13 * 60 + 40 : kind === 'in' ? 16 * 60 + 30 : 21 * 60 + 15);
+        if (last < day && age > (ready ? (kind === 'px' ? 300000 : 1800000) : 6 * 3600000) && (ready || last < R.prevDay(day))) out.push([kind, s]);
       } else if (age > D.days * 86400000) out.push([kind, s]);
     }
   }
@@ -167,14 +177,17 @@ async function loadHistory() {
   if (!Q.length) { DT.err = null; return; }
   DT.busy = true;
   DT.err = null;
+  const base = (k) => k === 'px' || k === 'sp' || k === 'dv';
+  DT.core = Q.filter((x) => base(x[0])).length;
   let got = 0, bad = 0;
   const work = async () => {
-    while (Q.length && DT.wait < Date.now()) {
+    while (Q.length && (DT.wait < Date.now() || Q[0][0] === 'px')) {
       const [k, s] = Q.shift();
       try { got += (await pull(k, s)) ? 1 : 0; bad = 0; } catch (e) { if (e.message === 'wait') { Q.unshift([k, s]); return; } bad++; if (bad >= 8) { DT.err = '歷史資料來源暫時連不上，稍後再試'; return; } }
       DT.done++;
+      const first = base(k) && --DT.core === 0;
       if (k === 'px' && s === state.settings.sym) { rebuildSym(s); loadChart(); }
-      if (DT.done % 40 === 0) rebuildAll();
+      if (first || DT.done % 40 === 0) rebuildAll();
       S.dirty = true;
     }
   };
@@ -196,6 +209,8 @@ function adjRows(sym) {
   if (q && q.day === day && day > last && R.nextDay(last) === day && q.o > 0 && q.h > 0 && q.l > 0) rows = rows.concat([[day, q.o, q.h, q.l, q.p, q.v || 0]]);
   const ev = [];
   for (const k of ['dv', 'sp']) { const d = DT.raw[RK(k, sym)]; if (d) ev.push(...d.rows); }
+  const lim = R.isLevEtf(sym) ? 0.32 : 0.22;
+  for (let i = 1; i < rows.length; i++) { const x = rows[i][1] / rows[i - 1][4]; if ((x < 1 - lim || x > 1 + lim) && !ev.some((e) => e[0] === rows[i][0])) ev.push([rows[i][0], x]); }
   if (!ev.length) return rows;
   ev.sort((a, b) => (a[0] < b[0] ? 1 : -1));
   const out = new Array(rows.length);
@@ -248,6 +263,9 @@ function rebuildAll() {
   for (const s of R.LIST) rebuildSym(s);
   if (!ir) return false;
   const days = ir.map((r) => r[0]);
+  const gap = {};
+  for (let i = 1; i < days.length; i++) for (let k = R.nextDay(days[i - 1]), n = 0; k < days[i] && n < 15; k = R.nextDay(k), n++) gap[k] = '休市';
+  R.setHolidays(gap);
   const data = { ix: { d: days, c: ir.map((r) => r[4]) }, h: {}, rev: {} };
   for (const s of R.LIST) {
     const rows = adjRows(s);
@@ -346,24 +364,56 @@ function cnParse(x) {
   if (!x || typeof x !== 'object') return null;
   const id = String(x['0'] || '');
   const sym = id.includes('TSE01') ? 'IX' : id.startsWith('TWF:') ? 'TX' : (id.split(':')[1] || '');
-  const p = +x['6'], ref = +x['21'], t = (+x['200007'] || 0) * 1000;
+  const p = +x['6'], ref = +x['21'] > 0 ? +x['21'] : p - (+x['11'] || 0), t = (+x['200007'] || 0) * 1000;
   if (!sym || !(p > 0) || !(t > 0)) return null;
-  return [sym, { p, ref: ref > 0 ? ref : null, o: +x['19'] || 0, h: +x['12'] || 0, l: +x['13'] || 0, v: Math.round((+x['200013'] || 0) * 1000), t, day: R.dayKey(t), at: now0(), bid: null, ask: null }];
+  const lv = (pk, vk) => [0, 1, 2, 3, 4].map((i) => [+x[pk + i], +x[vk + i]]).filter((r) => r[0] > 0 && r[1] > 0);
+  const b = lv(436, 200014), a = lv(441, 200019);
+  return [sym, { p, ref: ref > 0 ? ref : null, o: +x['19'] || 0, h: +x['12'] || 0, l: +x['13'] || 0, v: Math.round((+x['200013'] || 0) * 1000), t, day: R.dayKey(t), at: now0(), bid: b.length ? b[0][0] : null, ask: a.length ? a[0][0] : null, bk: b.length || a.length ? { b, a } : null }];
 }
 async function cnQuotes(list) {
-  const d = await getJSON('https://ws.api.cnyes.com/ws/api/v1/quote/quotes/' + list.map(cnSym).join(',') + '?column=G', null, 9000);
+  const d = await getJSON('https://ws.api.cnyes.com/ws/api/v1/quote/quotes/' + list.map(cnSym).join(',') + '?column=B,G,K', null, 9000);
   if (!d || !Array.isArray(d.data)) throw new Error('bad');
   let n = 0;
   for (const x of d.data) { const r = cnParse(x); if (r) { applyQuote(r[0], r[1]); n++; } }
   if (!n) throw new Error('empty');
   return n;
 }
-async function cnBars(sym, res, days) {
+async function cnChart(sym, res, days, from) {
   const now = Math.floor(now0() / 1000);
-  const d = await getJSON('https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=' + res + '&symbol=' + cnSym(sym) + '&from=' + now + '&to=' + (now - days * 86400) + '&quote=1', null, 12000);
+  const d = await getJSON('https://ws.api.cnyes.com/ws/api/v1/charting/history?resolution=' + res + '&symbol=' + cnSym(sym) + '&from=' + now + '&to=' + (from || now - days * 86400) + '&quote=0', null, 15000);
   const x = d && d.data;
   if (!x || !Array.isArray(x.t)) throw new Error('bad');
-  return x.t.map((t, i) => ({ t: t * 1000, o: +x.o[i], h: +x.h[i], l: +x.l[i], c: +x.c[i], v: (+x.v[i] || 0) * 1000 })).filter((k) => k.c > 0 && k.o > 0).sort((a, b) => a.t - b.t);
+  return x.t.map((t, i) => ({ t: t * 1000, o: +x.o[i], h: +x.h[i], l: +x.l[i], c: +x.c[i], v: sym === 'IX' ? 0 : Math.round((+x.v[i] || 0) * 1000) })).filter((k) => k.c > 0).map((k) => { const o = k.o > 0 ? k.o : k.c; return { t: k.t, o, h: Math.max(k.h || 0, o, k.c), l: Math.min(k.l > 0 ? k.l : k.c, o, k.c), c: k.c, v: k.v }; }).sort((a, b) => a.t - b.t);
+}
+async function cnDaily(sym, from) {
+  const top = R.lastClosedDay(now0());
+  if (from > top) return [];
+  const K = await cnChart(sym, 'D', 0, Math.floor(R.dayT(from) / 1000));
+  return K.map((k) => [R.dayKey(k.t), k.o, k.h, k.l, k.c, k.v]).filter((r) => r[0] >= from && r[0] <= top);
+}
+async function cnBars(sym, m) {
+  const K = await cnChart(sym, m === 1 ? '1' : '5', 3);
+  if (m === 1) return K;
+  const k = 'm5:' + sym;
+  let old = null;
+  try { old = await IDB.get(k); } catch (e) { old = null; }
+  const o5 = old && Array.isArray(old.b) ? old.b : [];
+  const f = K.length ? K[0].t : Infinity;
+  const all = o5.filter((x) => x && x.t < f).concat(K).slice(-54 * 20);
+  if (K.length) IDB.set(k, { b: all });
+  return m === 5 ? all : pack(all, m);
+}
+function pack(K, m) {
+  const span = m * 60000;
+  const out = [];
+  for (const k of K) {
+    const t0 = R.dayT(R.dayKey(k.t)) + R.OPEN_M * 60000;
+    const t = t0 + Math.floor((Math.min(k.t, t0 + 269 * 60000) - t0) / span) * span;
+    const x = out[out.length - 1];
+    if (!x || x.t !== t) out.push({ t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v });
+    else { x.h = Math.max(x.h, k.h); x.l = Math.min(x.l, k.l); x.c = k.c; x.v += k.v; }
+  }
+  return out;
 }
 const FG = { ws: null, subs: [], ok: false, rr: 0, used: [] };
 const fgHead = () => ({ headers: { 'X-API-KEY': keys().fugle } });
@@ -387,10 +437,10 @@ async function fgQuote(sym) {
   FG.ok = true;
   return true;
 }
-function fgWant() {
+function fgWant(n) {
   const out = [state.settings.sym];
   for (const p of state.positions.concat(state.orders)) if (!out.includes(p.sym)) out.push(p.sym);
-  return out.slice(0, 5);
+  return out.slice(0, n || 5);
 }
 function fgSocket() {
   if (!keys().fugle || DEMO || (FG.ws && FG.ws.readyState <= 1) || !R.session(now0()).trading) return;
@@ -418,7 +468,7 @@ function fgSync() {
   const add = want.filter((s) => !FG.subs.includes(s));
   if (add.length && FG.subs.length + add.length <= 5) { ws.send(JSON.stringify({ event: 'subscribe', data: { channel: 'aggregates', symbols: add } })); FG.subs.push(...add); }
 }
-const FAST = 5000;
+const FAST = 3000;
 async function quoteLoop() {
   if (S.qBusy || DEMO) return;
   const se = R.session(now0());
@@ -427,7 +477,8 @@ async function quoteLoop() {
   if (Date.now() - (S.qLast || 0) < gap) return;
   S.qBusy = true;
   S.qLast = Date.now();
-  const all = ['IX', 'TX'].concat(watchList());
+  const wide = !hot || Date.now() - (S.qWide || 0) >= 12000 || !DT.cnOk;
+  const all = ['IX', 'TX'].concat(wide ? watchList() : fgWant(12));
   let ok = 0;
   try {
     if (keys().fugle) {
@@ -443,7 +494,7 @@ async function quoteLoop() {
       const rs = await Promise.allSettled(parts.map(cnQuotes));
       const good = rs.filter((r) => r.status === 'fulfilled').length;
       DT.cnT = Date.now();
-      if (good) { DT.cnBad = 0; DT.cnOk = true; ok += good; } else { DT.cnBad = (DT.cnBad || 0) + 1; DT.cnOk = false; }
+      if (good) { DT.cnBad = 0; DT.cnOk = true; ok += good; if (wide) S.qWide = Date.now(); } else { DT.cnBad = (DT.cnBad || 0) + 1; DT.cnOk = false; }
     }
   } finally { S.qBusy = false; }
   if (ok) { DT.qOk = Date.now(); DT.src = FG.ok && !DT.keyErr ? 'fugle' : 'cnyes'; setMode('live', false); S.everLive = true; }
@@ -483,26 +534,27 @@ function dailyBars(sym) {
   if (t && out.length) { const last = out[out.length - 1]; if (t.t > last.t) out.push(t); else if (t.t === last.t) out[out.length - 1] = t; }
   return out;
 }
-function weekly(K) {
+function group(K, key) {
   const out = [];
-  let key = null;
+  let last = null;
   for (const k of K) {
-    const d = twd(k.t);
-    const w = Math.floor((k.t + R.TZ - 4 * 86400000) / (7 * 86400000));
-    if (w !== key) { key = w; out.push({ t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v, y: d.getUTCFullYear() }); }
+    const w = key(k.t);
+    if (w !== last) { last = w; out.push({ t: k.t, o: k.o, h: k.h, l: k.l, c: k.c, v: k.v }); }
     else { const x = out[out.length - 1]; x.h = Math.max(x.h, k.h); x.l = Math.min(x.l, k.l); x.c = k.c; x.v += k.v; }
   }
   return out;
 }
+const weekly = (K) => group(K, (t) => Math.floor((t + R.TZ - 4 * 86400000) / (7 * 86400000)));
+const monthly = (K) => group(K, (t) => R.dayKey(t).slice(0, 7));
 async function loadChart() {
   const sym = state.settings.sym, iv = state.settings.interval;
   const id = sym + iv;
   S.chartId = id;
   S.chartErr = false;
-  if (iv === '1d' || iv === '1w') {
+  if (iv === '1d' || iv === '1w' || iv === '1M') {
     if (!DT.h[sym]) rebuildSym(sym);
     const K = dailyBars(sym);
-    S.candles = iv === '1w' ? weekly(K) : K;
+    S.candles = iv === '1w' ? weekly(K) : iv === '1M' ? monthly(K) : K;
     if (!K.length) S.chartErr = !DT.busy;
     return markChart();
   }
@@ -512,7 +564,7 @@ async function loadChart() {
     let K;
     if (DEMO) K = Demo.intra(sym, IVS[iv][1]);
     else if (keys().fugle && !DT.keyErr && !DT.cnOk) K = await fgBars(sym, IVS[iv][1]);
-    else K = await cnBars(sym, { '5m': '5', '15m': '15', '1h': '60' }[iv], { '5m': 5, '15m': 15, '1h': 60 }[iv]);
+    else K = await cnBars(sym, IVS[iv][1]);
     if (S.chartId !== id) return;
     S.candles = K.slice(-1000);
     if (!K.length) S.chartErr = true;
@@ -521,7 +573,7 @@ async function loadChart() {
 }
 async function fgBars(sym, m) {
   const to = R.dayKey(now0());
-  const d = await getJSON('https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/' + sym + '?timeframe=' + m + '&from=' + R.addDays(to, m >= 60 ? -80 : m >= 15 ? -25 : -8) + '&to=' + to + '&sort=asc', fgHead(), 12000);
+  const d = await getJSON('https://api.fugle.tw/marketdata/v1.0/stock/historical/candles/' + sym + '?timeframe=' + m + '&from=' + R.addDays(to, m >= 15 ? -25 : m >= 5 ? -8 : -2) + '&to=' + to + '&sort=asc', fgHead(), 12000);
   return (d && Array.isArray(d.data) ? d.data : []).map((x) => ({ t: Date.parse(x.date), o: +x.open, h: +x.high, l: +x.low, c: +x.close, v: +x.volume || 0 })).filter((k) => k.c > 0 && k.t > 0);
 }
 function tickChart() {
@@ -533,11 +585,11 @@ function tickChart() {
   if (!(p > 0) || !q) return;
   const last = K[K.length - 1];
   if (iv === '1d') { const t = todayBar(sym); if (t) { if (t.t > last.t) K.push(t); else if (t.t === last.t) K[K.length - 1] = t; } }
-  else if (iv === '1w') { last.c = p; last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); }
+  else if (iv === '1w' || iv === '1M') { last.c = p; last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); }
   else if (sess().live) {
     const span = IVS[iv][1] * 60000;
     const t0 = R.dayT(R.dayKey(q.t)) + R.OPEN_M * 60000;
-    const t = t0 + Math.floor((q.t - t0) / span) * span;
+    const t = t0 + Math.floor((Math.min(q.t, t0 + 269 * 60000) - t0) / span) * span;
     if (t > last.t) K.push({ t, o: p, h: p, l: p, c: p, v: 0 });
     else { last.c = p; last.h = Math.max(last.h, p); last.l = Math.min(last.l, p); }
   }

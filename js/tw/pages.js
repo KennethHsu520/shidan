@@ -72,7 +72,7 @@ function homeVerdict() {
   const se = sess();
   const g = guard();
   const why = [];
-  if (!BR.rg) return { lvl: 'wait', title: DT.busy ? '正在讀歷史資料' : S.mode === 'connecting' ? '正在連上行情' : '還沒有歷史資料', why: [DT.of ? '第一次打開要下載 4 年的股價、營收和法人資料，約 ' + DT.done + ' / ' + DT.of + '。之後每天只補當天的。' : '資料來源暫時連不上，會自動重試。'].concat(DT.wait > Date.now() ? ['免費額度每小時有上限，' + fHM(DT.wait) + ' 會自動繼續，可以先關掉頁面。'] : []) };
+  if (!BR.rg) return { lvl: 'wait', title: DT.busy ? '正在讀歷史資料' : S.mode === 'connecting' ? '正在連上行情' : '還沒有歷史資料', why: [DT.of ? '第一次打開要下載 5 年的股價、營收和法人資料，約 30 秒。目前 ' + DT.done + ' / ' + DT.of + '。之後每天只補當天的。' : '資料來源暫時連不上，會自動重試。'].concat(DT.wait > Date.now() ? ['免費額度每小時有上限，' + fHM(DT.wait) + ' 會自動繼續，可以先關掉頁面。'] : []) };
   const rg = BR.rg;
   why.push('大盤' + rg.name + '：' + rg.L.filter((l) => l.v).map((l) => (l.k === '季線方向' ? '季線' + (l.v > 0 ? '往上' : '往下') : l.k === '市場寬度' ? Math.round(l.d * 100) + '% 的股票在季線上' : (l.v > 0 ? '站上' : '跌破') + l.k)).join('、'));
   const P = TS.plan;
@@ -82,24 +82,30 @@ function homeVerdict() {
   if (g.notes.length) why.push('風控長：' + g.notes.join('、'));
   const ev = nextEvents(1)[0];
   if (ev && ev.d <= R.nextDay(R.dayKey(now0()))) why.push(fDay(ev.d) + ' ' + ev.name);
-  if (P && P.on) why.push(buys.length ? '團隊找到 ' + P.found + ' 個機會，' + buys.length + ' 個划算：' + buys.map((x) => nm(x.sym)).join('、') : P.found ? '團隊找到 ' + P.found + ' 個機會，扣掉成本後都不划算' : '今天沒有策略出現訊號');
-  if (rg.st === 'bear') return { lvl: 'care', title: '大盤偏弱，少做', why };
-  if (buys.length) return { lvl: 'go', title: '可以照計畫買', why };
+  const hold = holdLeft();
+  if (hold.length) why.push('團隊' + (sess().live ? '今天' : '下次開盤') + '要買長線部位（照月份買，不猜短期漲跌）：' + hold.map((o) => nm(o.sym)).join('、'));
+  if (P && P.on) why.push(buys.length ? '短線找到 ' + P.found + ' 個機會，' + buys.length + ' 個划算：' + buys.map((x) => nm(x.sym)).join('、') : P.found ? '短線找到 ' + P.found + ' 個機會，扣掉成本後都不划算' : '今天沒有短線訊號');
+  if (rg.st === 'bear') return { lvl: 'care', title: '大盤偏弱，短線少做', why };
+  if (buys.length || hold.length) return { lvl: 'go', title: '可以照計畫買', why };
   if (se.ph === 'holiday' && S.mode !== 'sim') return { lvl: 'rest', title: '今天休市', why: ['下一個交易日是 ' + fDayW(se.next)].concat(why) };
   return { lvl: 'wait', title: '沒有好機會，不用勉強', why };
+}
+function holdLeft() {
+  return state.orders.filter((o) => o.owner === 'team' && HELD[o.src]);
 }
 function planLeft() {
   const P = TS.plan;
   return P ? P.list.filter((x) => x.qty && x.oid && state.orders.some((o) => o.id === x.oid)) : [];
 }
 function planRows(n) {
-  const L0 = planLeft().slice(0, n || 6);
-  return L0.map((x) => '<div class="row"><button class="row-main linkrow" data-act="sym" data-id="' + esc(x.sym) + '"><div><b>' + esc(nm(x.sym)) + '</b><span class="tag">' + esc(typeName(x.type)) + '</span><div class="sub">' + fLot(x.qty) + '　停損 ' + fP(x.sl) + '　高於 ' + fP(x.maxPx) + ' 不追</div></div><div class="right"><b>' + TB.fmtR(x.est) + '</b><div class="sub">歷史平均</div></div></button></div>').join('');
+  const H = holdLeft().map((o) => '<div class="row"><button class="row-main linkrow" data-act="sym" data-id="' + esc(o.sym) + '"><div><b>' + esc(nm(o.sym)) + '</b><span class="tag">' + esc(typeName(o.src)) + '</span><div class="sub">' + fLot(o.qty) + '　高於 ' + fP(o.maxPx) + ' 不追</div></div><div class="right"><b>' + fU(o.qty * lastPx(o.sym)) + '</b><div class="sub">約幾元</div></div></button></div>');
+  const L0 = planLeft();
+  return H.concat(L0.map((x) => '<div class="row"><button class="row-main linkrow" data-act="sym" data-id="' + esc(x.sym) + '"><div><b>' + esc(nm(x.sym)) + '</b><span class="tag">' + esc(typeName(x.type)) + '</span><div class="sub">' + fLot(x.qty) + '　停損 ' + fP(x.sl) + '　高於 ' + fP(x.maxPx) + ' 不追</div></div><div class="right"><b>' + TB.fmtR(x.est) + '</b><div class="sub">歷史平均</div></div></button></div>')).slice(0, n || 6).join('');
 }
 function holdRows(n) {
   return teamPos().slice(0, n || 6).map((p) => {
     const v = unreal(p);
-    return '<div class="row"><button class="row-main linkrow" data-act="sym" data-id="' + esc(p.sym) + '"><div><b>' + esc(nm(p.sym)) + '</b><span class="tag">' + (p.src === 'core' ? '核心' : esc(typeName(p.src))) + '</span><div class="sub">' + fLot(p.qty) + '　成本 ' + fP(p.entry) + (p.sl != null ? '　停損 ' + fP(p.sl) : '　長抱') + '</div></div><div class="right"><b class="' + cls(v) + '">' + fS(v) + '</b><div class="sub">' + fPct(v / p.margin) + '</div></div></button></div>';
+    return '<div class="row"><button class="row-main linkrow" data-act="sym" data-id="' + esc(p.sym) + '"><div><b>' + esc(nm(p.sym)) + '</b><span class="tag">' + esc(typeName(p.src)) + '</span><div class="sub">' + fLot(p.qty) + '　成本 ' + fP(p.entry) + (p.sl != null ? '　停損 ' + fP(p.sl) : p.src === 'mom' ? '　每月檢查' : '　長抱') + '</div></div><div class="right"><b class="' + cls(v) + '">' + fS(v) + '</b><div class="sub">' + fPct(v / p.margin) + '</div></div></button></div>';
   }).join('');
 }
 function viewHome() {
@@ -114,16 +120,16 @@ function viewHome() {
   const un = teamPos().reduce((a, p) => a + unreal(p), 0);
   const mine = state.trades.filter((t) => t.owner !== 'team' && R.dayKey(t.t1) === key).reduce((a, t) => a + t.pnl, 0);
   const wk = TS.weeks[0];
-  const hr = holdRows(5), pr = planRows(5);
+  const hr = holdRows(12), pr = planRows(12);
   const ev = nextEvents(3);
   const ex = DT.ex.filter((x) => x.d >= key && state.positions.some((p) => p.sym === x.sym)).slice(0, 2);
   return '<div class="home">' +
     '<section class="today"><h3>' + (se.live ? '今天該不該買' : '下一個交易日的計畫') + '　' + fDayW(key) + '</h3><div class="verdict v-' + v.lvl + '">' + esc(v.title) + '</div>' + (v.why.length ? '<ul class="why">' + v.why.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + '</section>' +
     '<section><h3>市場狀態</h3><div class="list">' + row('加權指數', S.ix > 0 ? S.ix.toLocaleString('en-US', { maximumFractionDigits: 0 }) + (S.ixc != null ? '　<span class="' + cls(S.ixc) + '">' + fPct(S.ixc) + '</span>' : '') : '—') + (DT.tx ? row('台指期', DT.tx.p.toLocaleString('en-US') + (DT.tx.chg != null ? '　<span class="' + cls(DT.tx.chg) + '">' + fPct(DT.tx.chg) + '</span>' : '')) : '') + row('大盤體質', esc(regimeTxt())) + row('交易時間', S.mode === 'sim' ? '練習行情隨時可以下單' : esc(R.phaseText(now))) + ev.map((e) => row(fDayW(e.d), esc(e.name))).join('') + ex.map((x) => row(fDayW(x.d), esc(nm(x.sym)) + ' 除權息')).join('') + '</div></section>' +
-    '<section><h3>團隊</h3><div class="acc"><div><label>累計賺賠</label><b class="' + cls(g.pnl) + '">' + fS(g.pnl) + '</b><small>未實現 ' + fS(un) + '</small></div><div><label>手上的股票</label><b>' + teamPos().length + '</b><small>結束過 ' + tw.length + ' 筆</small></div><div><label>這週</label><b class="' + cls(g.wk) + '">' + (tw.length ? fPct(g.wk) : '—') + '</b><small>佔團隊額度</small></div></div>' +
+    '<section><h3>團隊</h3><div class="acc"><div><label>累計賺賠</label><b class="' + cls(g.pnl) + '">' + fS(g.pnl) + '</b><small>未實現 ' + fS(un) + '</small></div><div><label>手上的股票</label><b>' + teamPos().length + '</b><small>結束過 ' + tw.length + ' 筆</small></div><div><label>這週</label><b class="' + cls(g.wkAll) + '">' + (TS.nav.length ? fPct(g.wkAll) : '—') + '</b><small>佔團隊額度</small></div></div>' +
     (pr ? '<h4 class="rh">' + fDayW(TS.plan.day) + ' 開盤要買</h4><div class="list">' + pr + '</div>' : '') + (hr ? '<h4 class="rh">手上</h4><div class="list">' + hr + '</div>' : '') +
     '<div class="cta">' + (on ? '<button class="btn" data-act="hpause">暫停團隊</button><button class="btn solid" data-act="go" data-id="team">看團隊在做什麼</button>' : '<button class="btn solid" data-act="hgive">交給團隊</button>') + '</div>' +
-    '<p class="say">' + (on ? '團隊用總資產的 ' + Math.round(state.settings.teamPct * 100) + '%（' + fU(eq * state.settings.teamPct) + ' 元）交易：一半長抱 0050，一半挑個股。每天收盤後做功課，隔天開盤買。' : '按「交給團隊」後，團隊每天收盤後做功課、隔天開盤自動買賣，每筆都有停損。') + '</p></section>' +
+    '<p class="say">' + (on ? '團隊用總資產的 ' + Math.round(state.settings.teamPct * 100) + '%（' + fU(eq * state.settings.teamPct) + ' 元）交易：四成長抱 0050、四成抱漲勢最強的 5 檔、兩成做短線。每天收盤後做功課，隔天開盤買。' : '按「交給團隊」後，團隊每天收盤後做功課、隔天開盤自動買賣，成績一律跟 0050 比。') + '</p></section>' +
     (wk ? '<section><h3>上週週報</h3><div class="list">' + row('結束', wk.n ? wk.n + ' 筆　勝率 ' + Math.round((wk.win / wk.n) * 100) + '%' : '沒有結束的單') + (wk.nav != null ? row('團隊', '<b class="' + cls(wk.nav) + '">' + fPct(wk.nav) + '</b>') : '') + (wk.bench != null ? row('同期 0050', '<span class="' + cls(wk.bench) + '">' + fPct(wk.bench) + '</span>') : '') + '</div></section>' : '') +
     '<section class="hnotes"><h3 class="hrow">通知<button class="lnk" data-act="notes">全部</button></h3>' + noteRows(notes().slice(0, 5)) + '</section>' +
     '<section class="hacct"><h3>我的帳戶</h3><div class="list">' + row('總資產', fU(eq) + ' 元') + row('今天自己的單', '<span class="' + cls(mine) + '">' + fS(mine) + ' 元</span>') + '</div><div class="cta"><button class="btn" data-act="go" data-id="trade">自己下單<small>看 K 線、五檔、法人和營收</small></button></div></section>' +
@@ -263,7 +269,7 @@ function fundGo(sign) {
 function renderBook(soft) {
   const P = state.positions, O = state.orders;
   const html = '<h2>持股與委託</h2>' + fundsLine() +
-    (P.length ? '<div class="list">' + P.map((p) => { const v = unreal(p); const px = S.prices[p.sym] || p.entry; const kr = E.keepRatio(p, px); return '<div class="row"><div class="row-main"><div><b>' + esc(nm(p.sym)) + '</b>' + (p.owner === 'team' ? '<span class="tag who-t">' + (p.src === 'core' ? '團隊核心' : p.hand ? '你交給團隊' : '團隊管') + '</span>' : '') + '<span class="tag">' + (p.side === 'short' ? '融券' : modeTxt(p.mode)) + '</span><div class="sub">' + fLot(p.qty) + '　成本 ' + fP(p.entry) + '　現價 ' + fP(px) + '</div><div class="sub">' + (p.sl != null ? '停損 ' + fP(p.sl) : p.src === 'core' ? '長抱' : '未設停損') + (p.tp != null ? '　停利 ' + fP(p.tp) : '') + (kr ? '　維持率 ' + Math.round(kr * 100) + '%' : '') + (p.exit ? '　' + fDay(p.exit.day) + ' 開盤賣' : '') + '</div></div><div class="right"><b class="' + cls(v) + '">' + fS(v) + '</b><div class="sub">' + fPct(v / p.margin) + '</div></div></div><div class="row-actions"><button class="btn sm" data-act="closeId" data-id="' + p.id + '">' + (p.side === 'long' ? '賣出' : '回補') + '</button>' + handBtn(p) + '<button class="btn sm" data-act="sym" data-id="' + esc(p.sym) + '">看圖</button></div></div>'; }).join('') + '</div>' : '<div class="empty">沒有持股。</div>') +
+    (P.length ? '<div class="list">' + P.map((p) => { const v = unreal(p); const px = S.prices[p.sym] || p.entry; const kr = E.keepRatio(p, px); return '<div class="row"><div class="row-main"><div><b>' + esc(nm(p.sym)) + '</b>' + (p.owner === 'team' ? '<span class="tag who-t">' + (p.src === 'core' ? '團隊核心' : p.src === 'mom' ? '團隊動能' : p.hand ? '你交給團隊' : '團隊管') + '</span>' : '') + '<span class="tag">' + (p.side === 'short' ? '融券' : modeTxt(p.mode)) + '</span><div class="sub">' + fLot(p.qty) + '　成本 ' + fP(p.entry) + '　現價 ' + fP(px) + '</div><div class="sub">' + (p.sl != null ? '停損 ' + fP(p.sl) : p.src === 'core' ? '長抱' : p.src === 'mom' ? '每月檢查' : '未設停損') + (p.tp != null ? '　停利 ' + fP(p.tp) : '') + (kr ? '　維持率 ' + Math.round(kr * 100) + '%' : '') + (p.exit ? '　' + fDay(p.exit.day) + ' 開盤賣' : '') + '</div></div><div class="right"><b class="' + cls(v) + '">' + fS(v) + '</b><div class="sub">' + fPct(v / p.margin) + '</div></div></div><div class="row-actions"><button class="btn sm" data-act="closeId" data-id="' + p.id + '">' + (p.side === 'long' ? '賣出' : '回補') + '</button>' + handBtn(p) + '<button class="btn sm" data-act="sym" data-id="' + esc(p.sym) + '">看圖</button></div></div>'; }).join('') + '</div>' : '<div class="empty">沒有持股。</div>') +
     '<h3 style="margin-top:22px">委託</h3>' + (O.length ? '<div class="list">' + O.map((o) => '<div class="row"><div class="row-main"><div><b>' + esc(nm(o.sym)) + '</b><span class="tag">' + (o.side === 'short' ? '融券放空' : modeTxt(o.mode) + '買') + '</span>' + (o.owner === 'team' ? '<span class="tag who-t">團隊</span>' : '') + '<div class="sub">' + fDay(o.day) + (o.kind === 'open' ? ' 開盤成交' : ' 到 ' + fP(o.limit) + ' 成交') + '　' + fLot(o.qty) + '</div></div><div class="right"><button class="btn sm" data-act="cancel" data-id="' + o.id + '">取消</button></div></div></div>').join('') + '</div>' : '<div class="empty">沒有委託。</div>') +
     '<div class="cta"><button class="btn solid" data-act="x">關閉</button></div>';
   if (soft) { patch($('#sheetBody'), html); return; }
@@ -324,7 +330,7 @@ function statsParts() {
     settings: '<section><h3>行情與同步</h3><div class="list"><button class="row" data-act="keys"><div class="row-main"><span>即時行情（富果，免費）</span><span class="sub">' + (DT.keyErr ? esc(DT.keyErr) : K.fugle ? '已設定' : '未設定') + '</span></div></button><button class="row" data-act="keys"><div class="row-main"><span>歷史資料加速（FinMind，免費）</span><span class="sub">' + (K.fm ? '已設定' : '未設定，可以不用') + '</span></div></button><button class="row" data-act="sync"><div class="row-main"><span>雲端同步（GitHub）</span><span class="sub">' + esc(syncStatus()) + '</span></div></button></div></section>' +
       '<section><h3>交易規則</h3><div class="field"><label><span>券商手續費折扣</span><span>牌告 0.1425%</span></label>' + seg('disc', DISC, st0.disc) + '</div><div class="field"><label><span>融資融券規則</span><span>維持率 ' + Math.round(R.CALL * 100) + '%、融券保證金 ' + Math.round(R.SHORT_DEP * 100) + '%</span></label>' + seg('credit', { tmp: '目前的暫行措施', std: '平常的規則' }, st0.credit) + '<div class="sub" style="margin-top:8px">2026 年 11 月起主管機關提高融券保證金，並禁止在前一天收盤價以下放空股票，還沒公布解除日期。解除後改選「平常的規則」。</div></div></section>' +
       '<section><h3>顯示</h3><div class="list">' + tgl('tw', st0.twColors, '紅漲綠跌', '台股的習慣。關掉就是綠漲紅跌。') + '</div></section>' +
-      '<section><h3>關於</h3><div class="list">' + row('版本', '搞錢 ' + APP_VER) + row('行情來源', esc(srcTxt())) + row('歷史資料', DT.busy ? '下載中 ' + DT.done + ' / ' + DT.of : DT.last ? '到 ' + fDayW(DT.last) : '還沒有') + row('雲端團隊', esc(cloudTeamTxt())) + row('資料存放', '這台裝置；連上同步後存在你自己的 GitHub Gist') + '<div class="row"><button class="toggle" data-act="reset"><span class="danger">清除台股資料，從頭開始</span><i class="chev"></i></button></div></div><p class="say">歷史資料來自 FinMind 與證交所公開資料，行情來自鉅亨網或富果。所有交易都是模擬，不是投資建議。</p></section>'
+      '<section><h3>關於</h3><div class="list">' + row('版本', '搞錢 ' + APP_VER) + row('行情來源', esc(srcTxt())) + row('歷史資料', DT.busy ? '下載中 ' + DT.done + ' / ' + DT.of : DT.last ? '到 ' + fDayW(DT.last) : '還沒有') + row('雲端團隊', esc(cloudTeamTxt())) + row('資料存放', '這台裝置；連上同步後存在你自己的 GitHub Gist') + '<div class="row"><button class="toggle" data-act="reset"><span class="danger">清除台股資料，從頭開始</span><i class="chev"></i></button></div></div><p class="say">股價和即時行情來自鉅亨網，法人、營收和融資來自 FinMind，公告來自證交所。所有交易都是模擬，不是投資建議。</p></section>'
   };
 }
 function viewAccount() {
@@ -344,7 +350,7 @@ function openKeys() {
   const K = keys();
   const f = (id, label, note, has, ph) => '<div class="field"><label for="' + id + '"><span>' + label + '</span><span>' + note + '</span></label><div class="inrow"><input class="inp" id="' + id + '" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="600" placeholder="' + (has ? '已設定，貼上新的可以更換' : ph) + '"><button class="btn solid" data-act="keySave" data-id="' + id + '">儲存</button></div>' + (has ? '<button class="lnk" data-act="keyDel" data-id="' + id + '">刪除這組金鑰</button>' : '') + '</div>';
   const step = (a) => '<ol class="steps">' + a.map((x) => '<li>' + x + '</li>').join('') + '</ol>';
-  openSheet('keys', '<h2>即時行情設定</h2><p class="sub">不設定也能用。設定後交易頁會有真正即時的價格和五檔。金鑰只存在這台裝置，不會上傳、不會同步。</p>' +
+  openSheet('keys', '<h2>即時行情設定</h2><p class="sub">不設定也能用，價格和五檔都有。設定後，你正在看的和手上的股票（最多 5 檔）會改用富果的逐筆推送，更快一點。金鑰只存在這台裝置，不會上傳、不會同步。</p>' +
     f('kFugle', '富果行情金鑰', '免費方案', K.fugle, '貼上 API Key') + step(['打開 <a href="https://developer.fugle.tw/" target="_blank" rel="noopener noreferrer">developer.fugle.tw</a>，註冊並登入', '進入「金鑰申請」，按「建立行情 API 金鑰」', '複製那一長串文字，貼到上面，按「儲存」']) + (DT.keyErr ? '<p class="say down">' + esc(DT.keyErr) + '</p>' : '') +
     f('kFm', 'FinMind 權杖', '可以不設', K.fm, '貼上 Token') + '<p class="say">只影響第一次下載歷史資料的速度：沒設定約每小時 300 次，設定後 600 次。到 <a href="https://finmindtrade.com/" target="_blank" rel="noopener noreferrer">finmindtrade.com</a> 免費註冊後，在使用者資訊頁複製 Token。</p>' +
     '<div class="cta"><button class="btn quiet" data-act="x">關閉</button></div>');

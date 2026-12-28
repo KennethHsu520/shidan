@@ -553,7 +553,7 @@
     const D = base.settings;
     const pick = (v, list, d) => (list.includes(v) ? v : d);
     s.settings = {
-      twColors: st.twColors !== false, ma: st.ma !== false, sym: typeof st.sym === 'string' && SYM.test(st.sym) ? st.sym : D.sym, interval: pick(st.interval, ['5m', '15m', '1h', '1d', '1w'], '1d'),
+      twColors: st.twColors !== false, ma: st.ma !== false, sym: typeof st.sym === 'string' && SYM.test(st.sym) ? st.sym : D.sym, interval: pick(st.interval, ['1m', '5m', '15m', '1d', '1w', '1M'], '1d'),
       amtPct: pick(st.amtPct, AMT, D.amtPct), mode: pick(st.mode, MODES, 'cash'), unit: pick(st.unit, ['lot', 'odd'], 'odd'), disc: pick(st.disc, [1, 0.6, 0.5, 0.28], 1), credit: pick(st.credit, ['tmp', 'std'], 'tmp'), gestured: !!st.gestured, fib: !!st.fib,
       teamPct: pick(st.teamPct, [0, 0.25, 0.5, 0.75, 1], 0.5), judge: st.judge === 'team' ? 'team' : 'me', statsView: pick(st.statsView, ['all', 'me', 'team'], 'all'), ordType: pick(st.ordType, ['market', 'limit'], 'market'),
       slMode: pick(st.slMode, ['auto', 'p1', 'p2', 'p3', 'off'], 'auto'), tpMode: pick(st.tpMode, ['r15', 'r2', 'r3', 'off'], 'r2'), ema: !!st.ema, boll: !!st.boll, kron: false, sub: pick(st.sub, ['none', 'rsi', 'macd'], 'none'),

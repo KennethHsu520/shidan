@@ -1,6 +1,8 @@
-const TS = { v: 1, auto: true, journal: [], feed: [], sigs: [], plan: null, weeks: [], nav: [], watch: [], scan: '', gate: 0.05, halt: null, peak: 0, coreAt: '', lastRun: 0, news: [], start: null };
+const TS = { v: 1, auto: true, journal: [], feed: [], sigs: [], plan: null, weeks: [], nav: [], watch: [], scan: '', gate: 0.05, halt: null, peak: 0, monAt: '', mom: null, lastRun: 0, news: [], start: null };
 const BR = { ver: 0, busy: false, S: null, kb: null, rules: [], health: {}, walk: null, rg: null, byId: {}, ms: 0 };
-const RISK = { trade: 0.01, cap: 0.2, open: 0.06, pos: 6, sec: 2, week: 0.05, halt: 0.1, dd: 0.2, core: 0.5, probe: 0.4 };
+const SL = TB.SLEEVE;
+const RISK = { trade: 0.005, cap: 0.1, open: 0.03, pos: 5, sec: 2, week: 0.05, halt: 0.1, dd: 0.2, probe: 0.4 };
+const HELD = { core: 1, mom: 1 };
 const strOk = (s, n) => typeof s === 'string' && s.length <= (n || 400);
 function loadTeam() {
   let r = null;
@@ -8,7 +10,7 @@ function loadTeam() {
   if (!r || r.v !== 1) return;
   TS.auto = r.auto !== false;
   const day = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
-  TS.journal = (Array.isArray(r.journal) ? r.journal : []).filter((j) => j && E.SYM.test(j.sym) && (TB.TYPES[j.type] || j.type === 'hand') && okN(j.t0)).slice(-600);
+  TS.journal = (Array.isArray(r.journal) ? r.journal : []).filter((j) => j && E.SYM.test(j.sym) && (TB.TYPES[j.type] || j.type === 'hand' || j.type === 'mom') && okN(j.t0)).slice(-600);
   TS.feed = (Array.isArray(r.feed) ? r.feed : []).filter((f) => f && okN(f.t) && strOk(f.who, 20) && strOk(f.text)).slice(-200);
   TS.sigs = (Array.isArray(r.sigs) ? r.sigs : []).filter((s) => s && strOk(s.id, 60) && E.SYM.test(s.sym) && TB.TYPES[s.type] && day(s.day)).slice(-800);
   TS.plan = r.plan && day(r.plan.day) && Array.isArray(r.plan.list) ? r.plan : null;
@@ -19,7 +21,9 @@ function loadTeam() {
   TS.gate = okN(r.gate) ? Math.max(0, Math.min(0.12, r.gate)) : 0.05;
   TS.halt = r.halt && day(r.halt.until) ? { until: r.halt.until, why: String(r.halt.why || '').slice(0, 80) } : null;
   TS.peak = okN(r.peak) ? r.peak : 0;
-  TS.coreAt = strOk(r.coreAt, 20) ? r.coreAt : '';
+  TS.monAt = /^\d{4}-\d{2}$/.test(r.monAt || '') ? r.monAt : '';
+  const symOk = (x) => x && E.SYM.test(x.sym);
+  TS.mom = r.mom && day(r.mom.day) && Array.isArray(r.mom.list) && okN(r.mom.core) ? { day: r.mom.day, core: Math.max(0, Math.floor(r.mom.core)), list: r.mom.list.filter((x) => symOk(x) && okN(x.want) && x.want >= 0 && okN(x.rank)).slice(0, TB.MOM.k).map((x) => ({ sym: x.sym, want: Math.floor(x.want), rank: x.rank, g: (Array.isArray(x.g) ? x.g : []).filter(okN).slice(0, 3) })), out: (Array.isArray(r.mom.out) ? r.mom.out : []).filter((x) => E.SYM.test(x)).slice(0, 20) } : null;
   TS.lastRun = okN(r.lastRun) ? r.lastRun : 0;
   TS.start = day(r.start) ? r.start : null;
   TS.hello = !!r.hello;
@@ -29,7 +33,7 @@ function loadTeam() {
 function saveTeam() {
   if (SY.applying) return;
   const o = { v: 1 };
-  for (const k of ['auto', 'journal', 'feed', 'sigs', 'plan', 'weeks', 'nav', 'watch', 'scan', 'gate', 'halt', 'peak', 'coreAt', 'lastRun', 'start', 'bench', 'hello']) o[k] = TS[k];
+  for (const k of ['auto', 'journal', 'feed', 'sigs', 'plan', 'weeks', 'nav', 'watch', 'scan', 'gate', 'halt', 'peak', 'monAt', 'mom', 'lastRun', 'start', 'bench', 'hello']) o[k] = TS[k];
   o.journal = TS.journal.slice(-600); o.feed = TS.feed.slice(-200); o.sigs = TS.sigs.slice(-800);
   try { localStorage.setItem(TKEY, JSON.stringify(o)); } catch (e) { o.sigs = TS.sigs.slice(-200); o.feed = TS.feed.slice(-60); try { localStorage.setItem(TKEY, JSON.stringify(o)); } catch (e2) { S.noStore = true; } }
 }
@@ -42,27 +46,31 @@ function feed(who, text) {
 }
 const teamOn = () => TS.auto && state.settings.teamPct > 0;
 const teamPos = () => state.positions.filter((p) => p.owner === 'team');
-const satPos = () => teamPos().filter((p) => p.src !== 'core');
+const satPos = () => teamPos().filter((p) => !HELD[p.src]);
+const momPos = () => teamPos().filter((p) => p.src === 'mom');
 const corePos = () => state.positions.filter((p) => p.owner === 'team' && p.src === 'core');
 const closedTeam = () => TS.journal.filter((j) => j.t1 && okN(j.r));
-const typeName = (t) => (TB.TYPES[t] ? TB.TYPES[t].name : t === 'hand' ? '你交給團隊' : t === 'core' ? '核心持有' : t);
+const typeName = (t) => (TB.TYPES[t] ? TB.TYPES[t].name : t === 'hand' ? '你交給團隊' : t === 'core' ? '核心' : t === 'mom' ? '動能' : t);
 function weekStart(key) { return R.addDays(key, -((R.wday(key) + 6) % 7)); }
 function budget() {
   const eq = E.equity(state, S.prices);
   const A = eq * state.settings.teamPct;
-  let used = 0, risk = 0;
+  let used = 0, risk = 0, sig = 0;
   for (const p of teamPos()) {
     const px = S.prices[p.sym] || p.entry;
     used += E.posValue(p, px);
-    if (p.src !== 'core' && p.sl != null) risk += Math.max(0, (p.side === 'long' ? px - p.sl : p.sl - px) * p.qty);
+    if (!HELD[p.src]) sig += E.posValue(p, px);
+    if (!HELD[p.src] && p.sl != null) risk += Math.max(0, (p.side === 'long' ? px - p.sl : p.sl - px) * p.qty);
   }
-  const ord = state.orders.filter((o) => o.owner === 'team').reduce((a, o) => a + o.reserve, 0);
-  return { eq, A, used, ord, risk, free: Math.max(0, Math.min(A - used - ord, state.cash)) };
+  let ord = 0;
+  for (const o of state.orders) if (o.owner === 'team') { ord += o.reserve; if (!HELD[o.src]) sig += o.reserve; }
+  const free = Math.max(0, Math.min(A - used - ord, state.cash));
+  return { eq, A, used, ord, risk, free, sig, sigFree: Math.max(0, Math.min(free, A * SL.sig - sig)) };
 }
-function teamPnl() {
+function teamPnl(only) {
   let v = 0;
-  for (const t of state.trades) if (t.owner === 'team') v += t.pnl;
-  for (const p of teamPos()) v += unreal(p);
+  for (const t of state.trades) if (t.owner === 'team' && (!only || !HELD[t.src])) v += t.pnl;
+  for (const p of teamPos()) if (!only || !HELD[p.src]) v += unreal(p);
   return v;
 }
 function guard() {
@@ -70,24 +78,28 @@ function guard() {
   const key = R.dayKey(now0());
   const w0 = weekStart(key);
   let wk = 0, td = 0;
-  for (const t of state.trades) { if (t.owner !== 'team') continue; const d = R.dayKey(t.t1); if (d >= w0) wk += t.pnl; if (d === key) td += t.pnl; }
-  const pnl = teamPnl();
-  const base = Math.max(1, b.A);
+  for (const t of state.trades) { if (t.owner !== 'team' || HELD[t.src]) continue; const d = R.dayKey(t.t1); if (d >= w0) wk += t.pnl; if (d === key) td += t.pnl; }
+  const pnl = teamPnl(true);
+  const base = Math.max(1, b.A * SL.sig);
   if (pnl > TS.peak) TS.peak = pnl;
   const dd = (TS.peak - pnl) / base;
   const notes = [];
   let mult = 1, block = null;
   if (TS.halt && TS.halt.until > key) block = TS.halt.why + '，' + fDay(TS.halt.until) + ' 恢復';
   else if (TS.halt) TS.halt = null;
-  if (!block && wk / base <= -RISK.halt) { TS.halt = { until: R.nextDay(R.addDays(w0, 6)), why: '這週虧損超過 ' + RISK.halt * 100 + '%' }; block = TS.halt.why; feed('風控長', TS.halt.why + '，停止新單到下週'); }
-  if (!block && dd >= RISK.dd) { let u = key; for (let i = 0; i < 5; i++) u = R.nextDay(u); TS.halt = { until: u, why: '從最高點回落 ' + Math.round(dd * 100) + '%' }; TS.peak = pnl; block = TS.halt.why; feed('風控長', TS.halt.why + '，休息 5 個交易日'); }
-  if (wk / base <= -RISK.week) { mult *= 0.5; notes.push('這週賠了 ' + ((-wk / base) * 100).toFixed(1) + '%，單量減半'); }
-  if (dd >= RISK.dd / 2) { mult *= 0.7; notes.push('從高點回落 ' + Math.round(dd * 100) + '%，單量打七折'); }
+  if (!block && wk / base <= -RISK.halt) { TS.halt = { until: R.nextDay(R.addDays(w0, 6)), why: '短線這週虧損超過 ' + RISK.halt * 100 + '%' }; block = TS.halt.why; feed('風控長', TS.halt.why + '，短線停止新單到下週'); }
+  if (!block && dd >= RISK.dd) { let u = key; for (let i = 0; i < 5; i++) u = R.nextDay(u); TS.halt = { until: u, why: '短線從最高點回落 ' + Math.round(dd * 100) + '%' }; TS.peak = pnl; block = TS.halt.why; feed('風控長', TS.halt.why + '，短線休息 5 個交易日'); }
+  if (wk / base <= -RISK.week) { mult *= 0.5; notes.push('短線這週賠了 ' + ((-wk / base) * 100).toFixed(1) + '%，單量減半'); }
+  if (dd >= RISK.dd / 2) { mult *= 0.7; notes.push('短線從高點回落 ' + Math.round(dd * 100) + '%，單量打七折'); }
   const rg = BR.rg;
-  if (rg && rg.st === 'bear') { mult *= 0.5; notes.push('大盤空頭，做多單量減半'); }
+  if (rg && rg.st === 'bear') { mult *= 0.5; notes.push('大盤空頭，短線單量減半'); }
   const nx = R.nextDay(key);
-  if (Math.round((R.dayT(R.nextDay(nx)) - R.dayT(nx)) / DAY) >= 5 || Math.round((R.dayT(nx) - R.dayT(key)) / DAY) >= 5) { mult *= 0.6; notes.push('長假前不抱太多，單量打六折'); }
-  return { b, block, mult, notes, wk: wk / base, td: td / base, dd, pnl, openRisk: b.risk / base };
+  if (Math.round((R.dayT(R.nextDay(nx)) - R.dayT(nx)) / DAY) >= 5 || Math.round((R.dayT(nx) - R.dayT(key)) / DAY) >= 5) { mult *= 0.6; notes.push('長假前不抱太多，短線單量打六折'); }
+  const N = TS.nav, last = N[N.length - 1];
+  const n0 = N.filter((x) => x.d < w0).slice(-1)[0];
+  const all = teamPnl();
+  const A = Math.max(1, b.A);
+  return { b, block, mult, notes, wk: wk / base, td: td / base, dd, sig: pnl, pnl: all, wkAll: N.length ? (all - (n0 ? n0.v : 0)) / A : 0, tdAll: last && last.d < key ? (all - last.v) / A : 0, ddAll: Math.max(0, N.reduce((m, x) => Math.max(m, x.v), 0) - all) / A, openRisk: b.risk / A };
 }
 
 function liveRows() {
@@ -116,11 +128,21 @@ async function learn() {
     markStrat();
     tuneGate();
     S.dirty = true;
-    if (!BR.walk || BR.walkDay !== DT.last) { await sleep(30); BR.walk = TB.walk(DT.B, S0, { core: RISK.core }); BR.walkDay = DT.last; }
-    if (!BR.rob || BR.robDay !== DT.last) { BR.rob = BR.rob || {}; for (const k of TB.KEYS) { await sleep(5); BR.rob[k] = TB.robust(DT.B, S0, k); } BR.robDay = DT.last; }
+    if (!DT.busy) await replay();
     if (!TS.hello) { TS.hello = true; feed('團隊大腦', '讀完 ' + S0.length.toLocaleString('en-US') + ' 個歷史訊號，學到 ' + rl.length + ' 條守則'); }
   } catch (e) { BR.err = String(e && e.message || e).slice(0, 120); } finally { BR.busy = false; }
   S.dirty = true;
+}
+async function replay() {
+  const ver = BR.ver, S0 = BR.S;
+  if (!S0 || BR.walkVer === ver) return;
+  BR.walkVer = ver;
+  await sleep(30);
+  BR.walk = TB.walk(DT.B, S0);
+  S.dirty = true;
+  const rob = {};
+  for (const k of TB.KEYS) { await sleep(5); rob[k] = TB.robust(DT.B, S0, k); }
+  BR.rob = rob;
 }
 function onBook() { learn(); }
 function markStrat() {
@@ -190,6 +212,7 @@ function dataSig() {
 function dataReady() {
   if (!DT.B || BR.ver !== DT.ver || !BR.kb) return false;
   if (S.mode === 'sim') return true;
+  if (DT.busy && DT.core > 0) return false;
   return DT.last === R.prevDay(planDay());
 }
 function teamPlan(force) {
@@ -204,6 +227,7 @@ function teamPlan(force) {
   for (const o of state.orders.filter((x) => x.owner === 'team' && x.tag === 'plan')) E.cancelOrder(state, o.id);
   manageDaily(day);
   const g = guard();
+  if (teamOn()) holdPlan(day, g);
   const B = DT.B, i = B.n - 1;
   const found = [];
   for (const sym of Object.keys(B.book)) for (const s of TB.detect(B, sym, i)) { s.id = sym + '|' + s.type + '|' + s.day; s.rv = review3(s); found.push(s); }
@@ -212,11 +236,10 @@ function teamPlan(force) {
   const W = new Set(TS.watch.filter((w) => w.until >= day).map((w) => w.sym));
   for (const s of found) if (W.has(s.sym) && s.d.act === 'probe' && s.d.est.r > -0.1) { s.d.act = 'small'; s.d.why = '你請團隊盯這檔'; }
   found.sort((a, b) => b.d.score - a.d.score);
-  const book = { set: new Set(teamPos().filter((p) => p.src !== 'core').map((p) => p.sym)), sec: {}, n: satPos().length, has(s) { return this.set.has(s); } };
+  const book = { set: new Set(teamPos().filter((p) => p.src !== 'core').map((p) => p.sym).concat(TS.mom ? TS.mom.list.map((x) => x.sym) : [])), sec: {}, n: satPos().length, has(s) { return this.set.has(s); } };
   for (const p of satPos()) { const k = R.sector(p.sym); book.sec[k] = (book.sec[k] || 0) + 1; }
   const list = [];
   if (!teamOn()) { TS.plan = { day, made: now0(), on: false, list: found.map((s) => slim(s, 'off', '團隊沒有開自動交易')), found: found.length, rg: BR.rg.st }; saveTeam(); return true; }
-  coreplan(day, g);
   let risk = g.b.risk;
   for (const s of found) {
     const v = vetoes(s, s.d, g, book);
@@ -226,11 +249,11 @@ function teamPlan(force) {
     const px = s.c;
     let q = TB.sizing(g.b.A, px, s.dist, conf, s.sym, E.discOf(state), { risk: RISK.trade, cap: RISK.cap });
     if (short) q = q >= R.LOT ? Math.floor(q / R.LOT) * R.LOT : 0;
-    const left = Math.min(budget().free, state.cash);
+    const left = budget().sigFree;
     const mode = short ? 'short' : 'cash';
     const maxPx = R.roundTick(px * (short ? 0.97 : 1.03), R.isEtf(s.sym), short ? 'down' : 'up');
     q = Math.min(q, E.maxQty(left, short ? px : maxPx, mode, E.discOf(state), s.sym));
-    if (q < 1) { list.push(slim(s, 'money', short ? '融券要整張，額度不夠' : '剩下的額度買不起')); continue; }
+    if (q < 1) { list.push(slim(s, 'money', short ? '融券要整張，額度不夠' : '短線額度用完了')); continue; }
     if (risk + s.dist * q > g.b.A * RISK.open) { list.push(slim(s, 'risk', '同時承擔的風險已到 ' + RISK.open * 100 + '% 上限')); continue; }
     const etf = R.isEtf(s.sym);
     const T = TB.TYPES[s.type];
@@ -249,7 +272,8 @@ function teamPlan(force) {
   for (const s of list) { const o = { id: s.id, sym: s.sym, type: s.type, day: s.day, act: s.qty ? s.act : 'probe', vk: s.vk || '', est: s.est }; if (known.has(s.id)) TS.sigs[TS.sigs.findIndex((x) => x.id === s.id)] = o; else TS.sigs.push(o); }
   if (TS.sigs.length > 800) TS.sigs.splice(0, TS.sigs.length - 800);
   const buys = list.filter((s) => s.qty);
-  if (!again || buys.length) feed('市場總監', fDay(day) + ' 計畫：大盤' + BR.rg.name + '，找到 ' + found.length + ' 個機會，' + (buys.length ? '開盤買 ' + buys.map((s) => nm(s.sym)).join('、') : '沒有划算的，不勉強'));
+  const hold = state.orders.filter((o) => o.owner === 'team' && HELD[o.src] && o.day === day).map((o) => nm(o.sym));
+  if (!again || buys.length) feed('市場總監', fDay(day) + ' 計畫：大盤' + BR.rg.name + '，找到 ' + found.length + ' 個機會，' + (buys.length ? '短線買 ' + buys.map((s) => nm(s.sym)).join('、') : '短線沒有划算的，不勉強') + (hold.length ? '；長線買 ' + hold.join('、') : ''));
   if (!again) dailyClose();
   save(); saveTeam();
   S.dirty = true;
@@ -258,27 +282,58 @@ function teamPlan(force) {
 function slim(s, vk, why) {
   return { id: s.id, sym: s.sym, type: s.type, day: s.day, side: s.side, c: s.c, est: s.d ? s.d.est.r : 0, x: s.d ? s.d.est.x : 0, act: s.d ? s.d.act : '', vk, why, pro: s.rv.pro, con: s.rv.con, good: s.d ? s.d.good.map((r) => r.text) : [], bad: s.d ? s.d.bad.map((r) => r.text) : [] };
 }
-function coreplan(day, g) {
-  const px = S.prices['0050'] || (DT.h['0050'] && DT.h['0050'].c.slice(-1)[0]);
-  if (!(px > 0) || !BR.rg) return;
-  const m = day.slice(0, 7) + BR.rg.core;
+function lastPx(sym) {
+  const h = DT.h[sym];
+  return S.prices[sym] || (h && h.c[h.c.length - 1]) || 0;
+}
+function rotate(day, A) {
+  const B = DT.B, i = B.n - 1, k = TB.MOM.k;
+  const each = (A * SL.mom) / k;
+  const skip = {};
+  const sat = new Set(satPos().map((p) => p.sym));
+  for (const s of Object.keys(B.book)) if ((DT.warn && DT.warn[s]) || sat.has(s) || !(lastPx(s) > 0) || lastPx(s) > each * 1.5) skip[s] = 1;
+  const L = TB.momRank(B, i);
+  const held = momPos().map((p) => p.sym);
+  const T = TB.momPick(L, held, skip);
+  const list = T.map((sym) => { const o = L.find((x) => x.sym === sym); return { sym, want: Math.max(1, Math.floor(each / lastPx(sym))), rank: o.rank, g: o.g.map((x) => Math.round(x * 1e4) / 1e4) }; });
+  const out = held.filter((x) => !T.includes(x));
+  TS.mom = { day, list, out, core: Math.floor((A * (SL.core + (SL.mom * (k - T.length)) / k)) / Math.max(1, lastPx('0050'))) };
+  TS.monAt = day.slice(0, 7);
+  for (const p of momPos()) {
+    const t = list.find((x) => x.sym === p.sym);
+    if (!t) { E.setExit(state, p.id, day, 'rot'); continue; }
+    const over = p.qty - t.want;
+    if (over * lastPx(p.sym) > each * 0.35) E.setExit(state, p.id, day, 'rot', over);
+    else if (-over * lastPx(p.sym) <= each * 0.35) t.want = p.qty;
+  }
+  const add = T.filter((x) => !held.includes(x));
+  feed('動能選股員', Number(day.slice(5, 7)) + ' 月輪動：' + (add.length ? '買 ' + add.map(nm).join('、') : '') + (out.length ? (add.length ? '，' : '') + '賣 ' + out.map(nm).join('、') : '') + (!add.length && !out.length ? '名單不變' : '') + (T.length < k ? '。只有 ' + T.length + ' 檔站上季線，其餘放 0050' : ''));
+}
+function holdOrder(day, src, sym, q, b) {
+  const px = lastPx(sym);
+  const maxPx = R.roundTick(px * 1.03, R.isEtf(sym), 'up');
+  const n = Math.min(q, E.maxQty(b.free, maxPx, 'cash', E.discOf(state), sym));
+  if (n < 1) return false;
+  return E.createOrder(state, { kind: 'open', sym, mode: 'cash', qty: n, cur: px, ref: px, now: now0(), day, owner: 'team', src, tag: 'plan', reason: 'trend', maxPx }).ok;
+}
+function holdPlan(day, g) {
+  if (!BR.rg || !(lastPx('0050') > 0)) return;
+  const A = g.b.A;
+  if (TS.monAt !== day.slice(0, 7) || !TS.mom) rotate(day, A);
+  const px = lastPx('0050');
   const C = corePos();
   const have = C.reduce((a, p) => a + p.qty, 0);
-  const want = Math.floor((g.b.A * RISK.core * (g.block ? 0.5 : BR.rg.core)) / px);
-  const diff = want - have;
-  if (have > 0 && TS.coreAt === m && Math.abs(diff) * px < g.b.A * 0.15) return;
-  if (Math.abs(diff) * px < Math.max(2000, g.b.A * 0.04)) { TS.coreAt = m; return; }
-  if (diff > 0) {
-    const cap = R.roundTick(px * 1.03, true, 'up');
-    const q = Math.min(diff, E.maxQty(Math.min(budget().free, state.cash), cap, 'cash', E.discOf(state), '0050'));
-    if (q < 1) return;
-    const r = E.createOrder(state, { kind: 'open', sym: '0050', mode: 'cash', qty: q, cur: px, ref: px, now: now0(), day, owner: 'team', src: 'core', tag: 'plan', reason: 'trend' });
-    if (r.ok) { TS.coreAt = m; feed('市場總監', '大盤' + BR.rg.name + '，核心部位 0050 目標佔額度 ' + Math.round(RISK.core * BR.rg.core * 100) + '%，開盤買 ' + q + ' 股'); }
-  } else {
-    let left = -diff;
-    for (const p of C) { const q = Math.min(left, p.qty); if (q > 0) { E.setExit(state, p.id, day, 'core', q); left -= q; } }
-    TS.coreAt = m;
-    feed('市場總監', '大盤' + BR.rg.name + '，核心部位減碼 ' + -diff + ' 股');
+  const diff = TS.mom.core - have;
+  if (Math.abs(diff) * px > A * 0.05 || (!have && diff > 0)) {
+    if (diff > 0) holdOrder(day, 'core', '0050', diff, budget());
+    else { let left = -diff; for (const p of C) { const q = Math.min(left, p.qty); if (q > 0) { E.setExit(state, p.id, day, 'core', q); left -= q; } } }
+  }
+  for (const t of TS.mom.list) {
+    if (DT.warn && DT.warn[t.sym]) continue;
+    const p = momPos().find((x) => x.sym === t.sym);
+    const n = t.want - (p ? p.qty : 0);
+    if (n < 1 || (p && n * lastPx(t.sym) < ((A * SL.mom) / TB.MOM.k) * 0.3)) continue;
+    holdOrder(day, 'mom', t.sym, n, budget());
   }
 }
 function manageDaily(day) {
@@ -322,20 +377,29 @@ function dailyClose() {
   if (!TS.weeks.some((x) => x.w === pw) && TS.start && TS.start < w) {
     const C = state.trades.filter((t) => t.owner === 'team' && R.dayKey(t.t1) >= pw && R.dayKey(t.t1) < w);
     const n0 = TS.nav.filter((x) => x.d < pw).slice(-1)[0], n1 = TS.nav.filter((x) => x.d < w).slice(-1)[0];
-    const r = C.filter((t) => t.r != null && t.src !== 'core');
+    const r = C.filter((t) => t.r != null && !HELD[t.src]);
     TS.weeks.unshift({ w: pw, n: r.length, win: r.filter((t) => t.pnl > 0).length, R: r.reduce((a, t) => a + t.r, 0), pnl: Math.round(C.reduce((a, t) => a + t.pnl, 0)), nav: n0 && n1 ? (n1.v - n0.v) / Math.max(1, n1.a) : null, bench: n0 && n1 ? n1.b / n0.b - 1 : null });
     TS.weeks = TS.weeks.slice(0, 60);
     feed('週報', '上週結束 ' + r.length + ' 筆，' + (r.length ? '合計 ' + TB.fmtR(TS.weeks[0].R) : '沒有結束的單') + (TS.weeks[0].bench != null ? '，同期 0050 ' + fPct(TS.weeks[0].bench) : ''));
   }
 }
+function momWhy(m) {
+  return '整體漲勢排第 ' + m.rank + ' 名：近 20 天 ' + fPct(m.g[0], 0) + '、近 60 天 ' + fPct(m.g[1], 0) + '、近 120 天 ' + fPct(m.g[2], 0);
+}
 function planItem(o) { return TS.plan && TS.plan.list.find((x) => x.oid === o.id) || null; }
 function teamFilled(e) {
   const p = e.pos, o = e.order;
-  if (p.src === 'core') {
-    const old = corePos().filter((x) => x.id !== p.id)[0];
+  if (HELD[p.src]) {
+    const old = teamPos().find((x) => x.id !== p.id && x.src === p.src && x.sym === p.sym);
     if (old) { const q = old.qty + p.qty; old.entry = (old.entry * old.qty + p.entry * p.qty) / q; old.margin += p.margin; old.feeOpen += p.feeOpen; old.qty = q; state.positions.splice(state.positions.indexOf(p), 1); }
     else { p.sl = null; p.tp = null; }
-    feed('交易員', '核心 0050 買進 ' + fLot(p.qty) + ' @ ' + fP(p.entry));
+    const m = p.src === 'mom' && TS.mom ? TS.mom.list.find((x) => x.sym === p.sym) : null;
+    if (p.src === 'mom') {
+      const j = old && TS.journal.find((x) => x.id === old.id);
+      if (j) { j.qty = old.qty; j.px = old.entry; }
+      else TS.journal.push({ id: p.id, sym: p.sym, type: 'mom', side: 'long', day: DT.last, t0: p.t0, px: p.entry, qty: p.qty, sl: null, sl0: null, tp: null, act: 'full', est: 0, why: m ? momWhy(m) : '這個月漲勢最強的股票之一', pro: [], con: [], f: null });
+    }
+    feed('交易員', (p.src === 'core' ? '核心 0050' : '動能 ' + nm(p.sym)) + ' 買進 ' + fLot(p.qty) + ' @ ' + fP(p.entry));
     saveTeam();
     return;
   }
@@ -353,7 +417,13 @@ function teamRejected(e, why) {
   saveTeam();
 }
 function teamClosed(t) {
-  if (t.src === 'core') { feed('交易員', '核心 0050 賣出 ' + fLot(t.qty) + ' @ ' + fP(t.exit) + '，' + fS(t.pnl) + ' 元'); saveTeam(); return; }
+  if (HELD[t.src]) {
+    feed('交易員', (t.src === 'core' ? '核心 0050' : '動能 ' + nm(t.sym)) + ' 賣出 ' + fLot(t.qty) + ' @ ' + fP(t.exit) + '，' + fS(t.pnl) + ' 元');
+    const j = t.src === 'mom' && !momPos().some((p) => p.sym === t.sym) ? TS.journal.filter((x) => x.type === 'mom' && x.sym === t.sym && !x.t1).slice(-1)[0] : null;
+    if (j) { j.t1 = t.t1; j.exit = t.exit; j.r = null; j.pnl = t.pnl; j.pct = t.pct; j.out = t.why; }
+    saveTeam();
+    return;
+  }
   const j = TS.journal.find((x) => x.id === t.id) || TS.journal.filter((x) => x.sym === t.sym && !x.t1).slice(-1)[0];
   let xr = null;
   const bm = DT.h['0050'];
@@ -458,5 +528,6 @@ function toggleWatch(sym) {
 function teamPulse() {
   if (TS.yield || S.catching) return;
   if (DT.B && BR.ver !== DT.ver) learn();
+  else if (BR.S && !BR.busy && !DT.busy && BR.walkVer !== BR.ver) replay();
   if (BR.kb && !BR.busy) teamPlan(false);
 }

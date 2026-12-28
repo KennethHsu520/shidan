@@ -3,14 +3,14 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-NAMES = ['engine', 'brain', 'data', 'demo-mobile', 'demo-desktop', 'live', 'offline', 'runner']
+NAMES = ['engine', 'brain', 'data', 'demo-mobile', 'demo-desktop', 'live', 'offline', 'fallback', 'rotate', 'runner']
 def jobs():
     return [(n, [sys.executable, os.path.abspath(__file__), n]) for n in NAMES]
 
 RESULTS = []
 def check(name, ok, info=''):
     RESULTS.append((name, bool(ok), info))
-    print(('通過 ' if ok else '失敗 ') + name + ('　' + str(info)[:300] if info and not ok else ''), flush=True)
+    print(('通過 ' if ok else '失敗 ') + name + ('　' + str(info)[:900] if info and not ok else ''), flush=True)
 
 def node_tests(f):
     r = subprocess.run(['node', os.path.join(HERE, f)], capture_output=True, text=True, timeout=300)
@@ -44,7 +44,7 @@ def px(sym, d):
 
 class Mock:
     def __init__(self, now):
-        self.now = now; self.last = None; self.fm = 0; self.fmMode = 'ok'; self.cn = 'ok'; self.cloud = 'ok'; self.over = {}; self.hits = {}; self.gists = {}; self.patches = 0; self.auth = set(); self.cache = {}
+        self.now = now; self.last = None; self.fm = 0; self.fmMode = 'ok'; self.split = None; self.cn = 'ok'; self.cloud = 'ok'; self.over = {}; self.hits = {}; self.gists = {}; self.patches = 0; self.auth = set(); self.cache = {}
     def today(self): return self.now.date()
     def hist_end(self):
         d = self.today()
@@ -87,7 +87,24 @@ class Mock:
         p = self.over.get(s, tk(ref * 1.004, e) if key != 'TAIEX' else round(ref * 1.004, 2))
         end = dt.datetime.combine(d, dt.time(13, 30), TZ)
         ts = min(t, end) if live else end
-        return {'0': code, '6': p, '11': round(p - ref, 2), '12': max(p, ref), '13': min(p, ref), '19': tk(ref * 1.002, e), '21': ref, '56': round((p / ref - 1) * 100, 2), '200007': int(ts.timestamp()), '200009': s, '200010': s, '200013': 12345}
+        return {'0': code, '6': p, '11': round(p - ref, 2), '12': max(p, ref), '13': min(p, ref), '19': tk(ref * 1.002, e), '21': ref, '56': round((p / ref - 1) * 100, 2), '200007': int(ts.timestamp()), '200009': s, '200010': s, '200013': 12345, '75': tk(ref * 1.1, e), '76': tk(ref * 0.9, e), **{str(436 + i): tk(p * (1 - 0.002 * (i + 1)), e) for i in range(5)}, **{str(200014 + i): 100 + i for i in range(5)}, **{str(441 + i): tk(p * (1 + 0.002 * (i + 1)), e) for i in range(5)}, **{str(200019 + i): 90 + i for i in range(5)}}
+    def chart(self, q):
+        s = q['symbol'][0].split(':')[1]; res = q['resolution'][0]; key = 'TAIEX' if s == 'TSE01' else s; e = s in ETF; t = self.now
+        op = t.date().weekday() < 5 and t.date().isoformat() not in HOL and t.hour >= 9
+        if res == 'D':
+            end = t.date() if op else t.date() - dt.timedelta(days=1); a = max(dt.date(2021, 12, 29), dt.datetime.fromtimestamp(int(q['to'][0]), TZ).date()); k = ('D', s, a, end)
+            if k not in self.cache:
+                T, O, HI, L, C, V = [], [], [], [], [], []
+                for d in reversed(days(a, end)):
+                    c = px(key, d); o = tk((px(key, d - dt.timedelta(days=1)) + c) / 2, e) if key != 'TAIEX' else c
+                    if s == self.split and d < dt.date(2024, 3, 4): c, o = c * 4, o * 4
+                    T.append(int(dt.datetime.combine(d, dt.time(8), TZ).timestamp())); O.append(o); C.append(c); HI.append(max(o, c) * 1.006); L.append(min(o, c) * 0.994); V.append(round(3e3 * (0.6 + rnd(d.toordinal() + len(s))), 3))
+                self.cache[k] = {'t': T, 'o': O, 'h': HI, 'l': L, 'c': C, 'v': V, 's': 'ok'}
+            return self.cache[k]
+        if res not in ('1', '5', '10') or not op: return {'t': [], 'o': [], 'h': [], 'l': [], 'c': [], 'v': [], 's': 'no_data'}
+        m = int(res); a = dt.datetime.combine(t.date(), dt.time(9), TZ); n = max(1, min(int((t - a).total_seconds() // 60 // m) + 1, 270 // m)); c = px(key, t.date())
+        T = [int(a.timestamp()) + i * m * 60 for i in range(n)][::-1]
+        return {'t': T, 'o': [c] * n, 'h': [c * 1.002] * n, 'l': [c * 0.998] * n, 'c': [c * 1.001] * n, 'v': [12.5] * n, 's': 'ok'}
     def day_json(self):
         d = self.today() - dt.timedelta(days=1)
         while d.weekday() > 4 or d.isoformat() in HOL: d -= dt.timedelta(days=1)
@@ -99,14 +116,14 @@ class Mock:
         if u.hostname == '127.0.0.1': return route.continue_()
         if r.method == 'OPTIONS': return route.fulfill(status=204, headers=dict(H, **{'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*'}))
         if u.hostname == 'api.finmindtrade.com':
-            if self.fmMode == 'limit': return js({'msg': 'Requests reach the upper limit', 'status': 402}, 402)
+            if self.fmMode == 'limit': return route.fulfill(status=402, content_type='application/json', body='{"msg": "Requests reach the upper limit", "status": 402}')
             if self.fmMode == 'down': return route.abort()
             return js(self.finmind(q))
         if u.hostname == 'ws.api.cnyes.com':
             if self.cn == 'down': return route.abort()
             if '/quote/quotes/' in u.path: return js({'statusCode': 200, 'message': 'OK', 'data': [self.quote(c) for c in unquote(u.path.split('/quote/quotes/')[1]).split(',')]})
-            t = int(self.now.timestamp()) // 300 * 300; T = [t - i * 300 for i in range(200)]
-            return js({'statusCode': 200, 'data': {'t': T, 'o': [100] * 200, 'h': [101] * 200, 'l': [99] * 200, 'c': [100.5] * 200, 'v': [12] * 200, 's': 'ok'}})
+            if q['resolution'][0] in ('15', '30', '60'): return js({}, 404)
+            return js({'statusCode': 200, 'data': self.chart(q)})
         if u.hostname == 'raw.githubusercontent.com':
             return js(self.day_json()) if self.cloud == 'ok' and u.path.endswith('/tw-data/day.json') else route.fulfill(status=404, headers=H, body='')
         if u.hostname == 'api.github.com':
@@ -269,7 +286,17 @@ def live_tests():
     check('台股盤中：顯示交易中', p.ev("() => feedState()[1]") == '交易中')
     check('台股盤中：證交所資料讀到', p.ev("() => DT.fund['2330'] && DT.fund['2330'].pe === 25.5 && DT.warn['2317'] === '處置股'"))
     check('台股盤中：團隊做出計畫', p.wait('() => TS.plan && TS.scan', 40000), p.ev('() => [DT.last, planDay(), dataReady()]'))
-    p.ev("() => { TS.auto = false; for (const o of state.orders.slice()) E.cancelOrder(state, o.id); go('trade'); switchSym('2330'); }")
+    r = p.ev("() => ({ m: TS.mom, o: state.orders.filter((o) => o.owner === 'team').map((o) => [o.src, o.sym, o.qty, o.reserve]), p: teamPos().map((x) => [x.src, x.sym, x.qty, x.entry * x.qty]), A: budget().A })")
+    val = sum(o[3] for o in r['o']) + sum(x[3] for x in r['p']); src = [o[0] for o in r['o']] + [x[0] for x in r['p']]
+    check('台股團隊：0050 核心和動能股都有安排', 'core' in src and src.count('mom') >= 1 and len(r['m']['list']) <= 5, r)
+    check('台股團隊：加起來不超過額度', 0 < val <= r['A'] * 1.001, [val, r['A']])
+    p.ev("() => { TS.auto = false; for (const o of state.orders.slice()) E.cancelOrder(state, o.id); for (const x of teamPos()) { state.cash += x.margin; state.positions.splice(state.positions.indexOf(x), 1); } go('trade'); switchSym('2330'); }")
+    p.act('ptab', 'book'); p.pg.wait_for_timeout(300)
+    check('台股盤中：不用金鑰就有五檔', p.ev("() => { const b = S.q['2330'].bk; return b.b.length === 5 && b.a.length === 5 && b.b[0][0] < b.a[0][0] && document.querySelectorAll('.brow').length === 10; }"), p.ev("() => S.q['2330'].bk"))
+    p.act('ptab', 'pos'); iv = {}
+    for k in ('1m', '5m', '15m', '1w', '1M', '1d'):
+        p.act('iv', k); p.pg.wait_for_timeout(700); iv[k] = p.ev('() => S.candles.length')
+    check('台股盤中：六種週期都畫得出來', all(v > 0 for v in iv.values()), iv)
     ref = p.ev("() => S.q['2330'].ref")
     p.act('mode', 'cash'); p.act('unit', 'odd'); p.act('otype', 'market'); p.act('pct', '0.25'); p.act('x'); p.act('buy'); p.pg.wait_for_timeout(200)
     if p.ev("() => !!document.querySelector('[data-act=confirmBuy]')"): p.act('confirmBuy')
@@ -329,6 +356,37 @@ def offline_tests():
     check('台股全斷：沒有錯誤', not p.errs, p.errs[:3])
     p.stop()
 
+def rotate_tests():
+    p = Page(390, 844, '/tw.html', now=dt.datetime(2026, 12, 28, 18, 0, tzinfo=TZ))
+    ok = p.wait("() => window.__tw && !DT.busy && DT.B && BR.kb && TS.plan", 70000)
+    check('輪動：收盤後排好隔天的單', ok and p.ev("() => TS.plan.day === '2026-12-29' && TS.monAt === '2026-12' && state.orders.some((o) => o.src === 'core') && state.orders.some((o) => o.src === 'mom')"), p.ev('() => [DT.last, planDay(), TS.monAt, state.orders.map((o) => o.src)]'))
+    p.at(dt.datetime(2026, 12, 29, 9, 1, tzinfo=TZ)); p.ev('() => { minute(); S.qLast = 0; }')
+    check('輪動：開盤買進 0050 和動能股', p.wait("() => corePos().length === 1 && momPos().length === TS.mom.list.length", 25000), p.ev('() => [teamPos().map((x) => [x.src, x.sym]), TS.mom, state.orders.length]'))
+    check('輪動：長線部位沒有停損、日誌有寫理由', p.ev("() => teamPos().filter((x) => HELD[x.src]).every((x) => x.sl == null) && TS.journal.filter((j) => j.type === 'mom').length === momPos().length && TS.journal.every((j) => j.type !== 'mom' || j.why.includes('第'))"))
+    check('輪動：同一個月不會重複下單', p.ev("() => { const n = state.orders.length, q = teamPos().length; TS.scan = ''; teamPlan(true); return state.orders.filter((o) => HELD[o.src]).length === 0 && teamPos().length === q; }"), p.ev('() => state.orders.map((o) => [o.src, o.sym, o.qty])'))
+    s0 = p.ev("() => { save(); saveTeam(); return JSON.stringify([TS.mom, TS.monAt]); }"); p.pg.reload(); p.wait("() => window.__tw && S.mode === 'live' && !DT.busy && BR.kb && BR.ver === DT.ver", 60000)
+    s1 = p.ev('() => JSON.stringify([TS.mom, TS.monAt])')
+    check('輪動：重新整理後名單還在', json.loads(s1) == json.loads(s0), s0 + ' → ' + s1)
+    r = p.ev("""() => { const a = momPos()[0].sym; const L = TB.momRank; TB.momRank = (B, i) => L(B, i).filter((o) => o.sym !== a).map((o, j) => Object.assign({}, o, { rank: j + 1 })); const A = guard().b.A; rotate('2027-01-04', A); holdPlan('2027-01-04', guard()); TB.momRank = L; const x = momPos().find((q) => q.sym === a); return { a, exit: x.exit, list: TS.mom.list.map((q) => q.sym), at: TS.monAt, out: TS.mom.out }; }""")
+    check('輪動：換月時掉出名單的排隔天賣', r['exit'] and r['exit']['why'] == 'rot' and r['a'] not in r['list'] and r['out'] == [r['a']] and r['at'] == '2027-01', r)
+    bad = []
+    for v, s in (('home', None), ('team', 'office'), ('team', 'decide'), ('team', 'perf'), ('team', 'risk'), ('trade', None), ('account', 'assets')):
+        p.ev('([v, s]) => go(v, s || undefined)', [v, s]); p.pg.wait_for_timeout(200); x = p.ev(BAD)
+        if x: bad.append((v, s, x))
+    check('輪動：有持股時每頁都正常', not bad, bad)
+    check('輪動：沒有錯誤', not p.errs, p.errs[:3])
+    p.stop()
+
+def fallback_tests():
+    m = Mock(MON); m.fmMode = 'limit'; m.split = '0050'
+    p = Page(1440, 900, '/tw.html', now=MON, mock=m)
+    ok = p.wait("() => window.__tw && S.mode === 'live' && DT.B && BR.kb && TS.plan", 70000)
+    check('法人資料來源掛掉：有股價就照樣做計畫', ok and p.ev("() => state.orders.some((o) => o.src === 'core') || corePos().length > 0"), p.ev('() => [S.mode, DT.done, DT.of, DT.err, DT.last, !!BR.kb]'))
+    j = p.ev("() => { const h = DT.h['0050']; let w = 0; for (let i = 1; i < h.c.length; i++) w = Math.max(w, Math.abs(h.c[i] / h.c[i - 1] - 1)); return w; }")
+    check('沒有分割公告時，會自己認出股票分割', j < 0.12, j)
+    check('法人資料來源掛掉：沒有錯誤', not p.errs, p.errs[:3])
+    p.stop()
+
 def runner_tests():
     TOK = 'ghp_' + 'a' * 36
     crypto = "try{ if(!localStorage.getItem('gaoqian.sync')) localStorage.setItem('gaoqian.sync', JSON.stringify({token:'%s', gist:'c1', ready:true, t:0})); }catch(e){}" % TOK
@@ -351,7 +409,7 @@ def runner_tests():
     q = Page.__new__(Page); q.__dict__.update(p.__dict__)
     c2 = p.b.new_context(viewport={'width': 1280, 'height': 900}, timezone_id='Asia/Taipei'); c2.route('**/*', m.handle); c2.add_init_script(init2)
     q.ctx = c2; q.errs = []; q.pg = q.open('/tw.html?runner=1', MON)
-    check('台股雲端：讀到同一個帳戶', q.wait("() => window.__tw && SY.runnerOk && state.cash > 120000", 60000), q.ev('() => [SY.runnerOk, state.cash, SY.err]'))
+    check('台股雲端：讀到同一個帳戶', q.wait("() => window.__tw && SY.runnerOk && E.equity(state, S.prices) > 120000", 60000), q.ev('() => [SY.runnerOk, state.cash, SY.err]'))
     p.ev('async () => { await syBeat(); }'); q.ev('async () => { await runnerTick(); }')
     check('台股雲端：手機在用時雲端先暫停', q.ev('() => !!TS.yield'))
     n = m.patches; q.ev('async () => { E.adjustFunds(state, 1000, now0(), S.prices); save(); await syPush(false); }')
@@ -363,7 +421,7 @@ def runner_tests():
     check('台股雲端：沒有錯誤', not q.errs and not p.errs, (q.errs + p.errs)[:3])
     p.stop()
 
-SECTIONS = {'engine': lambda: node_tests('tw_engine.js'), 'brain': lambda: node_tests('tw_brain.js'), 'data': data_tests, 'demo-mobile': lambda: demo_tests(390, 844), 'demo-desktop': lambda: demo_tests(1440, 900), 'live': live_tests, 'offline': offline_tests, 'runner': runner_tests}
+SECTIONS = {'engine': lambda: node_tests('tw_engine.js'), 'brain': lambda: node_tests('tw_brain.js'), 'data': data_tests, 'demo-mobile': lambda: demo_tests(390, 844), 'demo-desktop': lambda: demo_tests(1440, 900), 'live': live_tests, 'offline': offline_tests, 'fallback': fallback_tests, 'rotate': rotate_tests, 'runner': runner_tests}
 if __name__ == '__main__':
     http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
     try: SECTIONS[sys.argv[1]]()

@@ -2,10 +2,10 @@ const ST_TXT = { on: '工作中', idle: '待命', off: '暫停', warn: '警示' 
 const HL_TXT = { on: '上場', watch: '觀察', bench: '淘汰', new: '樣本不足' };
 const VK = { bench: '策略被淘汰', rule: '碰到避開守則', est: '預估不划算', con: '反方理由太多', dup: '已經持有', sec: '同產業太多', full: '持股已滿', money: '額度不夠', risk: '總風險已滿', warn: '處置股', guard: '風控暫停', ex: '快除權息', off: '自動交易關閉', gap: '開盤跳太高' };
 const CREW = [
-  { id: 'lead', who: ['市場總監'], name: '市場總監', role: '定大方向', desc: '每天收盤後看加權指數的年線、季線和市場寬度，決定 0050 核心部位要放多少，再排出隔天的計畫。' },
+  { id: 'lead', who: ['市場總監'], name: '市場總監', role: '定大方向', desc: '額度分三份：四成長抱 0050，四成抱動能最強的 5 檔，兩成做短線。每天收盤後看加權指數的年線、季線和市場寬度，排出隔天的計畫。' },
   { id: 'scout', who: ['機會獵人'], name: '機會獵人', role: '找進場點', desc: '每天用 10 種策略掃過名單上每一檔股票，把出現訊號的交給大腦估算。' },
-  { id: 'trader', who: ['交易員'], name: '交易員', role: '開盤下單、管出場', desc: '照計畫在開盤買賣，跳空超過 3% 不追。賺 1.5R 之後把停損往上移，抱太久沒走出來就換掉。' },
-  { id: 'risk', who: ['風控長'], name: '風控長', role: '控制虧損', desc: '每筆最多賠額度的 1%，全部加起來不超過 6%。一週賠 10% 或從高點回落 20% 就強制休息。' },
+  { id: 'trader', who: ['交易員'], name: '交易員', role: '開盤下單、管出場', desc: '照計畫在開盤買賣，跳空超過 3% 不追。短線單賺 1.5R 之後把停損往上移，抱太久沒走出來就換掉。' },
+  { id: 'risk', who: ['風控長'], name: '風控長', role: '控制虧損', desc: '短線每筆最多賠額度的 0.5%，全部加起來不超過 3%。短線一週賠 10% 或從高點回落 20% 就強制休息。0050 和動能股照月份調整，不因為一兩天大跌就砍掉。' },
   { id: 'judge', who: ['策略評審', '週報'], name: '策略評審', role: '淘汰沒用的策略', desc: '每種策略都要扣掉手續費和稅再算成績。最近表現差的先下場，只用影子單觀察，回穩才重新上場。' },
   { id: 'con', who: [], name: '反方審查', role: '專找不該買的理由', desc: '每個訊號都要先列出反對理由：法人賣超、融資暴增、離月線太遠、產業轉弱。理由太多就擋下。' },
   { id: 'brain', who: ['團隊大腦'], name: '團隊大腦', role: '從歷史學習', desc: '把過去幾年每一個訊號的結果都算過一遍，找出哪些情況容易成功、哪些容易失敗。前後兩段時間都成立才寫成守則。' },
@@ -13,7 +13,7 @@ const CREW = [
   { id: 'shadow', who: ['影子單'], name: '影子單', role: '追蹤放掉的單', desc: '沒買的訊號也會記下來，看後來是賺是賠。放掉太多會賺的，就把進場門檻調低。' },
   { id: 'chips', who: [], name: '籌碼分析師', role: '看法人和融資', desc: '看外資、投信最近 10 天買賣超，以及融資增減。投信連續買超是台股比較有證據的訊號之一。' },
   { id: 'rev', who: [], name: '營收分析師', role: '看每月營收', desc: '台股每月 10 日前公布營收。找出近 3 個月創高、年增兩成以上的公司，只用公布之後的日期計算，不偷看。' },
-  { id: 'tech', who: [], name: '技術分析師', role: '看趨勢和量', desc: '看均線、一年高低點、波動和成交量，判斷股票在什麼位置。' },
+  { id: 'mom', who: ['動能選股員'], name: '動能選股員', role: '每月換股', desc: '每個月第一個交易日，把名單上的股票照近 20、60、120 天的漲幅排名，抱最強而且站上季線的 5 檔。掉出前 16 名才換，減少手續費。' },
   { id: 'sec', who: [], name: '產業觀察員', role: '比較各產業強弱', desc: '把 20 天報酬扣掉大盤，排出目前強勢和弱勢的產業。同一產業最多買兩檔。' },
   { id: 'news', who: ['價格提醒'], name: '行事曆管理員', role: '盯大事和除權息', desc: '盯營收公布、台積電法說會、央行會議、期貨結算和除權息，長假前自動減量。' },
   { id: 'data', who: ['資料查核員'], name: '資料查核員', role: '檢查資料', desc: '檢查歷史資料有沒有到最新一天、還原權息後的價格是否合理，資料不完整就不讓團隊下單。' },
@@ -29,7 +29,7 @@ function crewState(c) {
   const g = S.gd || (S.gd = guard());
   const i = B ? B.n - 1 : 0;
   switch (c.id) {
-    case 'lead': return !BR.rg ? wait : st('on', '大盤' + BR.rg.name + '，0050 核心佔額度 ' + Math.round(RISK.core * BR.rg.core * 100) + '%');
+    case 'lead': return !BR.rg ? wait : st('on', '大盤' + BR.rg.name + '，四成 0050、四成動能股、兩成短線');
     case 'scout': return !P ? wait : st('on', fDay(P.day) + ' 掃出 ' + P.found + ' 個訊號');
     case 'trader': { if (!on) return st('off', '沒有開自動交易'); const o = state.orders.filter((x) => x.owner === 'team').length; return st(teamPos().length || o ? 'on' : 'idle', '手上 ' + teamPos().length + ' 檔' + (o ? '，' + fDay(se.next) + ' 開盤有 ' + o + ' 張單' : '')); }
     case 'risk': return g.block ? st('warn', g.block) : st('on', g.notes.length ? g.notes.join('、') : '目前承擔 ' + (g.openRisk * 100).toFixed(1) + '% 的風險，規則全部正常');
@@ -40,7 +40,7 @@ function crewState(c) {
     case 'shadow': { const n = TS.sigs.filter((s) => s.act === 'probe').length; return st(n ? 'on' : 'idle', '追蹤 ' + n + ' 個沒買的訊號，門檻 ' + TB.fmtR(TS.gate)); }
     case 'chips': { if (!B) return wait; const L0 = Object.keys(B.book).filter((s) => B.book[s].x.t10[i] > 0.02 && B.book[s].x.tdays[i] >= 6); return st('on', L0.length ? '投信連買：' + L0.slice(0, 4).map(nm).join('、') : '沒有投信明顯連買的股票'); }
     case 'rev': { if (!B) return wait; const L0 = Object.keys(B.book).filter((s) => B.book[s].x.rs[i] && B.book[s].x.rs[i].strong); return st('on', L0.length ? L0.length + ' 檔營收創高：' + L0.slice(0, 4).map(nm).join('、') : '目前沒有營收明顯創高的股票'); }
-    case 'tech': { if (!B) return wait; const L0 = Object.keys(B.book).filter((s) => !R.isEtf(s) && B.book[s].h.c[i] >= B.book[s].x.hh240[i] * 0.995); return st('on', L0.length + ' 檔在一年高點附近'); }
+    case 'mom': { if (!B) return wait; const L0 = momTable().slice(0, 5); return st('on', '目前最強：' + L0.map((x) => nm(x.sym)).join('、')); }
     case 'sec': { const s = secRows(); return s.length ? st('on', '最強 ' + s[0].name + '，最弱 ' + s[s.length - 1].name) : wait; }
     case 'news': { const e = nextEvents(1)[0]; return st('on', e ? '下一件：' + fDay(e.d) + ' ' + e.name : '行事曆要更新了'); }
     case 'data': return DT.err ? st('warn', DT.err) : !DT.last ? wait : st(DT.busy ? 'on' : 'idle', Object.keys(B ? B.book : {}).length + ' 檔資料到 ' + fDay(DT.last) + (dataReady() ? '，可以下單' : '，等最新一天'));
@@ -83,7 +83,7 @@ function officeHTML() {
   const where = RUNNER ? '雲端值班中' : TS.halt ? '風控長暫停了交易' : !dataReady() ? (DT.busy ? '正在讀歷史資料' : '等最新收盤資料') : on ? (sess().live ? '盤中，照計畫執行' : '盤後，準備下一個交易日') : '只找訊號，不下單';
   const kpi = (l, v, c) => '<div><label>' + l + '</label><b class="' + (c || '') + '">' + v + '</b></div>';
   const g = guard();
-  return '<section class="office"><div class="ohead"><div><div class="eyebrow">台股交易團隊　' + esc(where) + '</div><h1>' + CREW.length + ' 位成員，' + w + ' 位正在工作</h1></div><div class="kpis">' + kpi('今天的動作', acts) + kpi('手上', teamPos().length + ' 檔') + kpi('開盤要買', P ? planLeft().length + ' 檔' : '—') + kpi('累計', fS(g.pnl), cls(g.pnl)) + '</div></div>' + subNav('team') +
+  return '<section class="office"><div class="ohead"><div><div class="eyebrow">台股交易團隊　' + esc(where) + '</div><h1>' + CREW.length + ' 位成員，' + w + ' 位正在工作</h1></div><div class="kpis">' + kpi('今天的動作', acts) + kpi('手上', teamPos().length + ' 檔') + kpi('開盤要買', P ? planLeft().length + holdLeft().length + ' 檔' : '—') + kpi('累計', fS(g.pnl), cls(g.pnl)) + '</div></div>' + subNav('team') +
     '<div class="ogrid"><div class="roster">' + CREW.map(crewRow).join('') + '</div><aside class="live"><h3 class="hrow">即時動態<span class="sub">' + TS.feed.length + ' 則</span></h3>' + streamHTML(TS.feed) + '<p class="say">每一則都是團隊真的做過的事。點成員看他的全部紀錄。</p></aside></div></section>';
 }
 function walkHTML() {
@@ -92,7 +92,7 @@ function walkHTML() {
   const a = w.stat, b = w.bstat;
   const r = (l, f) => '<div class="tr"><span>' + l + '</span><b>' + f(a) + '</b><b>' + f(b) + '</b></div>';
   const better = a.ret > b.ret, calmer = a.dd < b.dd;
-  return '<section><h3>時光機　過去 ' + w.years.toFixed(1) + ' 年重演</h3><canvas class="spark tall" id="walkCv" aria-label="團隊做法和 0050 的累計報酬比較"></canvas><div class="tbl"><div class="tr th"><span></span><b>團隊做法</b><b>一直抱 0050</b></div>' + r('總報酬', (x) => '<span class="' + cls(x.ret) + '">' + fPct(x.ret, 0) + '</span>') + r('平均每年', (x) => fPct(x.cagr, 1)) + r('最深回落', (x) => (x.dd * 100).toFixed(0) + '%') + r('夏普值', (x) => x.sharpe.toFixed(2)) + '</div><p class="say">' + (better && calmer ? '這段期間團隊賺得比較多，過程也比較平穩。' : better ? '這段期間團隊賺得比較多，但中間跌得比 0050 深。' : calmer ? '這段期間團隊賺得比抱 0050 少，換來的是中間跌得比較淺。' : '這段期間團隊輸給一直抱著 0050。') + '重演用的是當時看得到的資料，已扣手續費和稅，共 ' + w.trades.length + ' 筆交易。過去不代表未來；名單是現在的成分股，結果會比真實情況好看一點。' + (DEMO ? '<b>現在是練習行情，數字是假的。</b>' : '') + '</p></section>';
+  return '<section><h3>時光機　過去 ' + w.years.toFixed(1) + ' 年重演</h3><canvas class="spark tall" id="walkCv" aria-label="團隊做法和 0050 的累計報酬比較"></canvas><div class="tbl"><div class="tr th"><span></span><b>團隊做法</b><b>一直抱 0050</b></div>' + r('總報酬', (x) => '<span class="' + cls(x.ret) + '">' + fPct(x.ret, 0) + '</span>') + r('平均每年', (x) => fPct(x.cagr, 1)) + r('最深回落', (x) => (x.dd * 100).toFixed(0) + '%') + r('夏普值', (x) => x.sharpe.toFixed(2)) + '</div><p class="say">' + (better && calmer ? '這段期間團隊賺得比較多，過程也比較平穩。' : better ? '這段期間團隊賺得比較多，但中間跌得比 0050 深。' : calmer ? '這段期間團隊賺得比抱 0050 少，換來的是中間跌得比較淺。' : '這段期間團隊輸給一直抱著 0050。') + '重演用的是當時看得到的資料，已扣手續費和稅，短線 ' + w.trades.length + ' 筆，動能換股 ' + w.mom.length + ' 次。</p>' + (DEMO ? '' : '<p class="say"><b>這張圖偏樂觀，要打折看。</b>名單是現在的大公司，等於先知道誰活下來。我們另外用 175 檔股票重測，每個月只從當時成交最熱的 80 檔裡挑，不管後來有沒有變差：2022 年 8 月到 2026 年 12 月，0050 加動能是 +295%，一直抱 0050 是 +224%；但中間最深跌 35%，比 0050 的 28% 更深。</p>') + '<p class="say">過去不代表未來。' + (DEMO ? '<b>現在是練習行情，數字是假的。</b>' : '') + '</p></section>';
 }
 function navHTML() {
   const N = TS.nav;
@@ -117,13 +117,13 @@ function weeksHTML() {
 }
 function journalHTML() {
   const J = TS.journal.slice(-30).reverse();
-  return '<section><h3>交易日誌</h3>' + (J.length ? '<div class="list">' + J.map((j) => '<button class="row" data-act="tj" data-id="' + j.id + '"><div class="row-main"><div><b>' + esc(nm(j.sym)) + '</b><span class="tag">' + esc(typeName(j.type)) + '</span><div class="sub">' + fMD(j.t0) + ' 買 ' + fP(j.px) + (j.t1 ? '　' + fMD(j.t1) + ' ' + (WHY[j.out] || '出場') + ' ' + fP(j.exit) : '　持有中') + '</div></div><div class="right"><b class="' + cls(j.r || 0) + '">' + (j.t1 ? TB.fmtR(j.r) : '—') + '</b></div></div></button>').join('') + '</div>' : '<div class="empty">團隊買賣後，每一筆的理由和結果都會記在這裡。</div>') + '</section>';
+  return '<section><h3>交易日誌</h3>' + (J.length ? '<div class="list">' + J.map((j) => '<button class="row" data-act="tj" data-id="' + j.id + '"><div class="row-main"><div><b>' + esc(nm(j.sym)) + '</b><span class="tag">' + esc(typeName(j.type)) + '</span><div class="sub">' + fMD(j.t0) + ' 買 ' + fP(j.px) + (j.t1 ? '　' + fMD(j.t1) + ' ' + (WHY[j.out] || '出場') + ' ' + fP(j.exit) : '　持有中') + '</div></div><div class="right"><b class="' + cls(j.r == null ? j.pnl || 0 : j.r) + '">' + (!j.t1 ? '—' : j.type === 'mom' ? fPct(j.pct) : TB.fmtR(j.r)) + '</b></div></div></button>').join('') + '</div>' : '<div class="empty">團隊買賣後，每一筆的理由和結果都會記在這裡。</div>') + '</section>';
 }
 function journalSheet(id) {
   const j = TS.journal.find((x) => x.id === id);
   if (!j) return;
   const l = (t, a, c) => (a && a.length ? '<div><span>' + t + '</span><b class="' + (c || '') + '">' + esc(a.join('、')) + '</b></div>' : '');
-  openSheet('tj', '<div class="sub">' + esc(typeName(j.type)) + '　' + fT(j.t0) + '</div><h2>' + esc(nm(j.sym)) + (j.t1 ? '　<span class="' + cls(j.r) + '">' + TB.fmtR(j.r) + '</span>' : '　持有中') + '</h2><p class="say">' + esc(j.why || '') + '</p><div class="calc"><div><span>買進</span><b>' + fLot(j.qty) + ' @ ' + fP(j.px) + '</b></div><div><span>一開始的停損</span><b>' + fP(j.sl0) + '</b></div>' + (j.t1 ? '<div><span>出場</span><b>' + fP(j.exit) + '　' + (WHY[j.out] || '') + '</b></div><div><span>賺賠</span><b class="' + cls(j.pnl) + '">' + fS(j.pnl) + ' 元</b></div>' + (j.xr != null ? '<div><span>扣掉同期 0050</span><b class="' + cls(j.xr) + '">' + TB.fmtR(j.xr) + '</b></div>' : '') : '') + l('正方', j.pro) + l('反方', j.con) + '</div><div class="cta"><button class="btn quiet" data-act="x">關閉</button><button class="btn" data-act="sym" data-id="' + esc(j.sym) + '">看圖</button></div>');
+  openSheet('tj', '<div class="sub">' + esc(typeName(j.type)) + '　' + fT(j.t0) + '</div><h2>' + esc(nm(j.sym)) + (j.t1 ? '　<span class="' + cls(j.pnl) + '">' + (j.type === 'mom' ? fPct(j.pct) : TB.fmtR(j.r)) + '</span>' : '　持有中') + '</h2><p class="say">' + esc(j.why || '') + '</p><div class="calc"><div><span>買進</span><b>' + fLot(j.qty) + ' @ ' + fP(j.px) + '</b></div>' + (j.sl0 != null ? '<div><span>一開始的停損</span><b>' + fP(j.sl0) + '</b></div>' : '') + (j.t1 ? '<div><span>出場</span><b>' + fP(j.exit) + '　' + (WHY[j.out] || '') + '</b></div><div><span>賺賠</span><b class="' + cls(j.pnl) + '">' + fS(j.pnl) + ' 元</b></div>' + (j.xr != null ? '<div><span>扣掉同期 0050</span><b class="' + cls(j.xr) + '">' + TB.fmtR(j.xr) + '</b></div>' : '') : '') + l('正方', j.pro) + l('反方', j.con) + '</div><div class="cta"><button class="btn quiet" data-act="x">關閉</button><button class="btn" data-act="sym" data-id="' + esc(j.sym) + '">看圖</button></div>');
 }
 function riskHTML() {
   const g = guard();
@@ -131,11 +131,11 @@ function riskHTML() {
   const pc = (x) => (Math.max(0, x) * 100).toFixed(1) + '%';
   const top = satPos().map((p) => ({ p, v: E.posValue(p, S.prices[p.sym] || p.entry) })).sort((a, b) => b.v - a.v)[0];
   return '<section><h3>防守規則</h3>' + (g.block ? '<p class="say accent">' + esc(g.block) + '</p>' : '') +
-    m('同時承擔的風險', g.openRisk, RISK.open, pc, '所有停損同時被打到，最多賠這麼多') + m('這週虧損', -g.wk, RISK.halt, pc, '到 5% 單量減半，到 10% 停到下週') + m('從最高點回落', g.dd, RISK.dd, pc, '到 10% 打七折，到 20% 休息 5 個交易日') + m('持股檔數', satPos().length, RISK.pos, (x) => String(Math.round(x)), '不含 0050 核心；同產業最多 ' + RISK.sec + ' 檔') + m('最大單一持股', top ? top.v / Math.max(1, g.b.A) : 0, RISK.cap, pc, top ? nm(top.p.sym) : '目前沒有個股') + '</section>';
+    m('同時承擔的風險', g.openRisk, RISK.open, pc, '所有停損同時被打到，最多賠這麼多') + m('短線這週虧損', -g.wk, RISK.halt, pc, '佔短線額度。到 5% 單量減半，到 10% 停到下週') + m('短線從最高點回落', g.dd, RISK.dd, pc, '佔短線額度。到 10% 打七折，到 20% 休息 5 個交易日') + m('短線檔數', satPos().length, RISK.pos, (x) => String(Math.round(x)), '不含 0050 和動能股；同產業最多 ' + RISK.sec + ' 檔') + m('短線最大單一持股', top ? top.v / Math.max(1, g.b.A) : 0, RISK.cap, pc, top ? nm(top.p.sym) : '目前沒有短線持股') + '<div class="list" style="margin-top:16px">' + row('整體從最高點回落', (g.ddAll * 100).toFixed(1) + '%') + '</div><p class="say">八成額度放在 0050 和動能股，會跟著大盤起伏。重演過去的行情，中間最深跌過' + (BR.walk ? ' ' + Math.round(BR.walk.stat.dd * 100) + '%' : '兩三成') + '，要有心理準備。</p></section>';
 }
 function sizeHTML() {
   const g = guard();
-  return '<section><h3>現在怎麼決定買多少</h3><div class="list">' + row('每筆最多賠', fU(g.b.A * RISK.trade) + ' 元（額度的 1%）') + row('把握小的試單', '上面的 ' + RISK.probe * 100 + '%') + row('目前單量', g.mult < 1 ? '× ' + g.mult.toFixed(2) + '　' + esc(g.notes.join('、')) : '正常') + row('0050 核心', BR.rg ? '額度的 ' + Math.round(RISK.core * BR.rg.core * 100) + '%，大盤轉空會自動減到一半' : '—') + '</div></section>';
+  return '<section><h3>現在怎麼決定買多少</h3><div class="list">' + row('長抱 0050', '額度的 ' + SL.core * 100 + '%') + row('動能股', '額度的 ' + SL.mom * 100 + '%，平均分給 ' + TB.MOM.k + ' 檔') + row('短線', '額度的 ' + SL.sig * 100 + '%') + row('短線每筆最多賠', fU(g.b.A * RISK.trade) + ' 元（額度的 0.5%）') + row('把握小的試單', '上面的 ' + RISK.probe * 100 + '%') + row('短線目前單量', g.mult < 1 ? '× ' + g.mult.toFixed(2) + '　' + esc(g.notes.join('、')) : '正常') + '</div></section>';
 }
 function stressHTML() {
   const P = state.positions;
@@ -156,7 +156,7 @@ function planHTML() {
   const buy = P.list.filter((x) => x.qty), no = P.list.filter((x) => !x.qty);
   const by = {};
   for (const x of no) (by[x.vk] = by[x.vk] || []).push(x);
-  return '<section><h3>' + fDayW(P.day) + ' 的計畫</h3>' + (buy.length ? '<div class="list">' + buy.map((x) => '<button class="row" data-act="tsig" data-id="' + esc(x.id) + '"><div class="row-main"><div><b>' + esc(nm(x.sym)) + '</b><span class="tag">' + esc(typeName(x.type)) + '</span>' + (x.act === 'small' ? '<span class="tag">試單</span>' : '') + '<span class="tag">' + planState(x) + '</span><div class="sub">' + fLot(x.qty) + '　停損 ' + fP(x.sl) + '　' + esc(x.why) + '</div></div><div class="right"><b>' + TB.fmtR(x.est) + '</b></div></div></button>').join('') + '</div>' : '<div class="empty">' + (P.on ? '沒有划算的進場點。' : '沒有開自動交易，只列出訊號。') + '</div>') + '</section>' +
+  return momHTML() + '<section><h3>短線　' + fDayW(P.day) + ' 的計畫</h3>' + (buy.length ? '<div class="list">' + buy.map((x) => '<button class="row" data-act="tsig" data-id="' + esc(x.id) + '"><div class="row-main"><div><b>' + esc(nm(x.sym)) + '</b><span class="tag">' + esc(typeName(x.type)) + '</span>' + (x.act === 'small' ? '<span class="tag">試單</span>' : '') + '<span class="tag">' + planState(x) + '</span><div class="sub">' + fLot(x.qty) + '　停損 ' + fP(x.sl) + '　' + esc(x.why) + '</div></div><div class="right"><b>' + TB.fmtR(x.est) + '</b></div></div></button>').join('') + '</div>' : '<div class="empty">' + (P.on ? '沒有划算的進場點。' : '沒有開自動交易，只列出訊號。') + '</div>') + '</section>' +
     '<section><h3>這次沒買的　' + no.length + ' 個</h3>' + (no.length ? '<div class="list">' + Object.keys(by).sort((a, b) => by[b].length - by[a].length).map((k) => row(VK[k] || k, by[k].slice(0, 5).map((x) => '<button class="lnk" data-act="tsig" data-id="' + esc(x.id) + '">' + esc(nm(x.sym)) + '</button>').join('　') + (by[k].length > 5 ? '　等 ' + by[k].length + ' 檔' : ''))).join('') + '</div><p class="say">放掉的訊號會變成影子單繼續追蹤，看擋得對不對。</p>' : '<div class="empty">沒有被擋下的訊號。</div>') + '</section>';
 }
 function sigSheet(id) {
@@ -164,6 +164,23 @@ function sigSheet(id) {
   if (!x) return;
   const l = (t, a) => (a && a.length ? '<div><span>' + t + '</span><b>' + esc(a.join('、')) + '</b></div>' : '');
   openSheet('sig', '<div class="sub">' + esc(typeName(x.type)) + '　' + fDay(x.day) + ' 收盤 ' + fP(x.c) + '</div><h2>' + esc(nm(x.sym)) + '：' + (x.qty ? '要買 ' + fLot(x.qty) : '這次不買') + '</h2><p class="say">' + esc(x.why) + '</p><div class="calc"><div><span>歷史上類似情況平均</span><b class="' + cls(x.est) + '">' + TB.fmtR(x.est) + '</b></div><div><span>扣掉同期 0050</span><b class="' + cls(x.x) + '">' + TB.fmtR(x.x) + '</b></div>' + l('正方', x.pro) + l('反方', x.con) + l('符合偏好守則', x.good) + l('碰到避開守則', x.bad) + (x.qty ? '<div><span>停損／不追價</span><b>' + fP(x.sl) + '／' + fP(x.maxPx) + '</b></div>' : '') + '</div><div class="cta"><button class="btn quiet" data-act="x">關閉</button><button class="btn" data-act="sym" data-id="' + esc(x.sym) + '">看圖</button></div>');
+}
+function momTable() {
+  if (!DT.B) return [];
+  if (S.momV !== DT.ver) { S.momL = TB.momRank(DT.B, DT.B.n - 1); S.momV = DT.ver; }
+  return S.momL;
+}
+function momHTML() {
+  const L0 = momTable();
+  const M = TS.mom;
+  if (!L0.length) return '';
+  const pc = (g) => g.map((x) => fPct(x, 0)).join('　');
+  const line = (sym, tag, sub, g) => '<div class="row"><button class="row-main linkrow" data-act="sym" data-id="' + esc(sym) + '"><div><b>' + esc(nm(sym)) + '</b>' + (tag ? '<span class="tag">' + tag + '</span>' : '') + '<div class="sub">' + sub + '</div></div><div class="right"><div class="sub">' + pc(g) + '</div></div></button></div>';
+  const mine = M ? M.list : [];
+  const tagOf = (s) => { const p = momPos().find((x) => x.sym === s); return p ? (p.exit ? '要賣' : '持有') : state.orders.some((o) => o.owner === 'team' && o.src === 'mom' && o.sym === s) ? '等開盤' : teamOn() ? '等資金' : ''; };
+  const now = (s) => L0.find((x) => x.sym === s);
+  const A = mine.length ? mine.map((m) => { const o = now(m.sym); return line(m.sym, tagOf(m.sym), (o ? '目前第 ' + o.rank + ' 名' : '目前跌破季線') + '　' + fLot(m.want), o ? o.g : m.g); }) : L0.slice(0, 5).map((o) => line(o.sym, '', '第 ' + o.rank + ' 名', o.g));
+  return '<section><h3 class="hrow">動能股　' + (mine.length ? Number(M.day.slice(5, 7)) + ' 月名單' : '目前最強 5 檔') + '<span class="sub">近 20／60／120 天</span></h3><div class="list">' + A.join('') + '</div><p class="say">每個月第一個交易日重新排名，還在前 ' + TB.MOM.keep + ' 名就續抱。這一份不設停損，跌深了要等換月才賣。</p></section>';
 }
 function rulesHTML() {
   const L0 = BR.rules;
@@ -180,8 +197,8 @@ function viewTeam() {
   if (sub === 'office') return '<div class="page page-team">' + officeHTML() + grid([quotaHTML()]) + '</div>';
   const g = guard();
   const P = TS.plan;
-  const head = sub === 'perf' ? pageHead('台股團隊　績效', '累計 <span class="' + cls(g.pnl) + '">' + fS(g.pnl) + '</span> 元', [['這週', fPct(g.wk), cls(g.wk)], ['結束', closedTeam().length + ' 筆']])
-    : sub === 'risk' ? pageHead('台股團隊　風控', g.block ? '<span class="accent">' + esc(g.block) + '</span>' : g.mult < 1 ? '照常交易，但' + esc(g.notes[0]) : '防守規則全部正常', [['今天', fPct(g.td), cls(g.td)], ['從高點回落', (g.dd * 100).toFixed(1) + '%'], ['承擔風險', (g.openRisk * 100).toFixed(1) + '%']])
+  const head = sub === 'perf' ? pageHead('台股團隊　績效', '累計 <span class="' + cls(g.pnl) + '">' + fS(g.pnl) + '</span> 元', [['這週', fPct(g.wkAll), cls(g.wkAll)], ['結束', closedTeam().length + ' 筆']])
+    : sub === 'risk' ? pageHead('台股團隊　風控', g.block ? '<span class="accent">' + esc(g.block) + '</span>' : g.mult < 1 ? '照常交易，但' + esc(g.notes[0]) : '防守規則全部正常', [['今天', fPct(g.tdAll), cls(g.tdAll)], ['從高點回落', (g.ddAll * 100).toFixed(1) + '%'], ['承擔風險', (g.openRisk * 100).toFixed(1) + '%']])
       : pageHead('台股團隊　決策', '為什麼買、為什麼不買', [['訊號', P ? P.found : '—'], ['要買', P ? P.list.filter((x) => x.qty).length : '—'], ['進場門檻', TB.fmtR(TS.gate)]]);
   const parts = sub === 'perf' ? [navHTML(), walkHTML(), stratHTML(), weeksHTML(), journalHTML()] : sub === 'risk' ? [riskHTML(), sizeHTML(), stressHTML()] : [planHTML(), rulesHTML(), watchHTML()];
   return '<div class="page page-team">' + head + subNav('team') + grid(parts) + '<p class="say note2">團隊看股價、成交量、法人買賣超、融資和月營收。研究顯示大型股很難長期贏過 0050，所以一半資金固定放 0050，成績也一律跟 0050 比。</p></div>';

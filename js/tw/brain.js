@@ -464,8 +464,33 @@ const TwBrain = (() => {
     return q;
   }
 
+  const MOM = { k: 5, keep: 16, look: [20, 60, 120] };
+  const SLEEVE = { core: 0.4, mom: 0.4, sig: 0.2 };
+  function momRank(B, i) {
+    const L = [];
+    const far = Math.max(...MOM.look);
+    if (i < far) return L;
+    for (const sym of Object.keys(B.book)) {
+      if (R.isEtf(sym)) continue;
+      const h = B.book[sym].h, x = B.book[sym].x;
+      if (!(h.c[i] > 0) || !(h.c[i - far] > 0) || !(h.v[i] > 0)) continue;
+      L.push({ sym, sc: 0, up: h.c[i] > x.m60[i], g: MOM.look.map((n) => h.c[i] / h.c[i - n] - 1) });
+    }
+    MOM.look.forEach((n, k) => L.slice().sort((a, b) => b.g[k] - a.g[k]).forEach((o, j) => { o.sc += j; }));
+    L.sort((a, b) => a.sc - b.sc);
+    const U = L.filter((o) => o.up);
+    U.forEach((o, j) => { o.rank = j + 1; });
+    return U;
+  }
+  function momPick(L, cur, skip) {
+    const no = skip || {};
+    const out = [];
+    for (const s of cur || []) { const o = L.find((q) => q.sym === s); if (o && o.rank <= MOM.keep && !no[s] && out.length < MOM.k) out.push(s); }
+    for (const o of L) { if (out.length >= MOM.k) break; if (!out.includes(o.sym) && !no[o.sym]) out.push(o.sym); }
+    return out;
+  }
   function walk(B, S0, opt) {
-    const o = Object.assign({ start: 100000, core: 0.5, from: MINBAR + 120, maxPos: 5, secMax: 2, disc: 1, cap: 0.2, risk: 0.01 }, opt || {});
+    const o = Object.assign({ start: 100000, core: SLEEVE.core, mom: SLEEVE.mom, sig: SLEEVE.sig, from: MINBAR + 120, maxPos: 5, secMax: 2, disc: 1, cap: 0.1, risk: 0.005 }, opt || {});
     const done = S0.filter((s) => s.res.st !== 'wait');
     const byDay = {};
     for (const s of done) (byDay[s.i] = byDay[s.i] || []).push(s);
@@ -473,9 +498,12 @@ const TwBrain = (() => {
     const from = Math.min(o.from, B.n - 30);
     let cash = o.start, core = 0, ctx = null, lastM = '', fees = 0;
     const openP = [];
-    const eq = [], bench = [], trades = [];
+    const M = {};
+    const eq = [], bench = [], trades = [], momT = [];
     const b0 = bm.o[from];
-    const val = (i) => { let v = cash + core * (bm.c[i] || 0); for (const p of openP) { const c = B.book[p.s.sym].h.c[i]; v += p.q * (c > 0 ? c : p.s.res.px); } return v; };
+    const at = (sym, k, i) => { const h = B.book[sym].h; for (let j = i; j >= 0; j--) if (h[k][j] > 0) return h[k][j]; return 0; };
+    const val = (i) => { let v = cash + core * (bm.c[i] || 0); for (const p of openP) { const c = B.book[p.s.sym].h.c[i]; v += p.q * (c > 0 ? c : p.s.res.px); } for (const s in M) v += M[s].q * at(s, 'c', i); return v; };
+    const sellM = (s, q, px, i) => { const v = q * px, f = R.fee(v, q, o.disc) + R.tax(s, v, false); cash += v - f; fees += f; const m = M[s]; const c = (m.cost * q) / m.q; m.cost -= c; m.q -= q; if (m.q < 1) { momT.push({ sym: s, day0: m.day, day1: B.d[i], pct: (v - f) / c - 1 }); delete M[s]; } };
     for (let i = from; i < B.n; i++) {
       const eq0 = i > from ? val(i - 1) : o.start;
       for (const p of openP.slice()) {
@@ -491,38 +519,60 @@ const TwBrain = (() => {
       const m = B.d[i].slice(0, 7);
       if (m !== lastM || !ctx) {
         lastM = m;
-        const past = done.filter((s) => s.res.st === 'done' && s.res.i1 < i);
-        const kb = build(past);
-        const hl = {};
-        for (const k of KEYS) hl[k] = health(past, k);
-        ctx = { kb, rules: rules(kb), health: hl, gate: 0.05 };
-        const rg = regime(B, i - 1);
-        const want = Math.floor((eq0 * o.core * rg.core) / bm.o[i]);
+        if (o.sig > 0) {
+          const past = done.filter((s) => s.res.st === 'done' && s.res.i1 < i);
+          const hl = {};
+          for (const k of KEYS) hl[k] = health(past, k);
+          const kb = build(past);
+          ctx = { kb, rules: rules(kb), health: hl, gate: 0.05 };
+        } else ctx = {};
+        const T = o.mom > 0 ? momPick(momRank(B, i - 1), Object.keys(M)) : [];
+        const px = {};
+        for (const s of new Set(T.concat(Object.keys(M)))) px[s] = B.book[s].h.o[i] > 0 ? B.book[s].h.o[i] : at(s, 'c', i);
+        const each = (eq0 * o.mom) / MOM.k;
+        for (const s of Object.keys(M)) { const want = T.includes(s) ? Math.round(each / px[s]) : 0; if (!want) sellM(s, M[s].q, px[s], i); else if ((M[s].q - want) * px[s] > each * 0.35) sellM(s, M[s].q - want, px[s], i); }
+        const want = Math.floor((eq0 * (o.core + (o.mom * (MOM.k - T.length)) / MOM.k)) / bm.o[i]);
         const d = want - core;
-        if (Math.abs(d) * bm.o[i] > eq0 * 0.05 || (core === 0 && want > 0)) {
+        const move = () => {
           const q = d > 0 ? Math.min(d, Math.floor(cash / (bm.o[i] * 1.0015))) : d;
+          if (!q || (q > 0 && q < 1)) return;
           const v = Math.abs(q) * bm.o[i];
-          if (q) { const f = R.fee(v, Math.abs(q), o.disc) + (q < 0 ? R.tax('0050', v) : 0); cash += q > 0 ? -v - f : v - f; core += q; fees += f; }
+          const f = R.fee(v, Math.abs(q), o.disc) + (q < 0 ? R.tax('0050', v) : 0); cash += q > 0 ? -v - f : v - f; core += q; fees += f;
+        };
+        const far = Math.abs(d) * bm.o[i] > eq0 * 0.05 || (core === 0 && want > 0);
+        if (far && d < 0) move();
+        for (const s of T) {
+          const have = M[s] ? M[s].q : 0;
+          let q = Math.floor(each / px[s]) - have;
+          if (!have && q < 1 && px[s] < each * 1.5) q = 1;
+          if (q < 1 || (have && q * px[s] < each * 0.35)) continue;
+          while (q > 0 && q * px[s] + R.fee(q * px[s], q, o.disc) > cash) q--;
+          if (q < 1) continue;
+          const v = q * px[s], f = R.fee(v, q, o.disc);
+          cash -= v + f; fees += f;
+          if (M[s]) { M[s].q += q; M[s].cost += v + f; } else M[s] = { q, cost: v + f, day: B.d[i] };
         }
+        if (far && d > 0) move();
       }
-      const cand = (byDay[i - 1] || []).filter((s) => s.side === 'long' && s.res.px > 0 && s.res.i0 === i).map((s) => ({ s, d: decide(ctx, s) })).filter((c) => c.d.act === 'full' || c.d.act === 'small').sort((a, b) => b.d.score - a.d.score);
+      const cand = o.sig > 0 ? (byDay[i - 1] || []).filter((s) => s.side === 'long' && s.res.px > 0 && s.res.i0 === i).map((s) => ({ s, d: decide(ctx, s) })).filter((c) => c.d.act === 'full' || c.d.act === 'small').sort((a, b) => b.d.score - a.d.score) : [];
+      let room = eq0 * o.sig - openP.reduce((a, p) => a + p.cost, 0);
       for (const c of cand) {
-        if (openP.length >= o.maxPos || openP.some((p) => p.s.sym === c.s.sym)) continue;
+        if (openP.length >= o.maxPos || M[c.s.sym] || openP.some((p) => p.s.sym === c.s.sym)) continue;
         const sec = R.sector(c.s.sym);
         if (openP.filter((p) => R.sector(p.s.sym) === sec).length >= o.secMax) continue;
         const px = c.s.res.px;
         const conf = c.d.act === 'full' ? Math.min(1.2, c.d.conf + 0.3) : 0.4;
         let q = sizing(eq0, px, px * c.s.res.risk, conf, c.s.sym, o.disc, { risk: o.risk, cap: o.cap });
-        while (q > 0 && q * px + R.fee(q * px, q, o.disc) > cash) q--;
+        while (q > 0 && q * px + R.fee(q * px, q, o.disc) > Math.min(cash, room)) q--;
         if (q < 1) continue;
         const cost = q * px + R.fee(q * px, q, o.disc);
-        cash -= cost; fees += cost - q * px;
+        cash -= cost; room -= cost; fees += cost - q * px;
         openP.push({ s: c.s, q, cost });
       }
       eq.push(val(i));
       bench.push((bm.c[i] / b0) * o.start * (1 - 0.001425));
     }
-    return { d: B.d.slice(from), eq, bench, trades, fees, open: openP.length, stat: perf(eq), bstat: perf(bench), years: eq.length / 245 };
+    return { d: B.d.slice(from), eq, bench, trades, mom: momT, fees, open: openP.length + Object.keys(M).length, stat: perf(eq), bstat: perf(bench), years: eq.length / 245 };
   }
   function perf(eq) {
     const n = eq.length;
@@ -548,6 +598,6 @@ const TwBrain = (() => {
     return { good, of: 9, grid };
   }
 
-  return { TYPES, KEYS, FEATS, FK, P0, MINBAR, sma, rsi, prep, prepIndex, makeBook, revState, revAt, detect, features, simulate, samples, build, estimate, rules, hits, health, decide, regime, sizing, walk, perf, robust, clusterT, fmtR, holdOf, clamp, mean };
+  return { TYPES, KEYS, FEATS, FK, P0, MINBAR, sma, rsi, prep, prepIndex, makeBook, revState, revAt, detect, features, simulate, samples, build, estimate, rules, hits, health, decide, regime, sizing, MOM, SLEEVE, momRank, momPick, walk, perf, robust, clusterT, fmtR, holdOf, clamp, mean };
 })();
 if (typeof module !== 'undefined') module.exports = TwBrain;

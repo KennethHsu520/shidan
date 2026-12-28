@@ -26,7 +26,7 @@ function onAct(act, idRaw, el) {
     case 'nread': try { localStorage.setItem(NKEY, String(now0())); } catch (e) { S.nseen = 1; } noteBtnUpdate(); closeSheet(); if (S.view === 'home') render(); return toast('通知全部標為已讀');
     case 'hgive': if (st.teamPct <= 0) st.teamPct = 0.5; TS.auto = true; TS.scan = ''; feed('交易員', '你把交易交給團隊：用總資產的 ' + st.teamPct * 100 + '%'); save(); saveTeam(); teamPlan(true); render(); return toast('團隊開始工作');
     case 'hpause': TS.auto = false; for (const o of state.orders.filter((x) => x.owner === 'team')) E.cancelOrder(state, o.id); feed('交易員', '你暫停了自動交易，手上的股票照常管到出場'); save(); saveTeam(); render(); return toast('不再買新的，手上的股票照常管完');
-    case 'tpct': if (setPick('teamPct', id, [0, 0.25, 0.5, 0.75, 1])) { TS.coreAt = ''; if (teamOn() && dataReady()) teamPlan(true); render(); toast(id ? '團隊額度改成 ' + id * 100 + '%' : '團隊不再買新的'); } return;
+    case 'tpct': if (setPick('teamPct', id, [0, 0.25, 0.5, 0.75, 1])) { TS.monAt = ''; if (teamOn() && dataReady()) teamPlan(true); render(); toast(id ? '團隊額度改成 ' + id * 100 + '%' : '團隊不再買新的'); } return;
     case 'rescan': if (teamPlan(true)) { render(); toast('已重新做一次計畫'); } else toast('資料還沒到齊'); return;
     case 'tcrew': return crewSheet(sid);
     case 'tstrat': return stratSheet(sid);
@@ -103,7 +103,7 @@ function onAct(act, idRaw, el) {
       return r.graduated ? showInfo('結業', ['你完成了全部段位和條件。', '這代表你有方法、有紀律，而且成績不像是運氣。它不保證真錢會賺。']) : showInfo('升上段位 ' + r.rank + '　' + E.RANKS[r.rank].name, ['規則不變：每筆最多賠總資產的 2%。']);
     }
     case 'reset': return openSheet('info', '<h2>清除台股資料？</h2><div class="lines"><p>台股的持股、交易紀錄、團隊紀錄和課程進度都會刪除，而且無法復原。加密貨幣的資料不受影響。</p></div><div class="cta"><button class="btn quiet" data-act="x">取消</button><button class="btn solid" data-act="doReset">確定清除</button></div>');
-    case 'doReset': state = E.newState(now0()); R.setCredit(state.settings.credit); S.queue = []; try { localStorage.removeItem(TKEY); } catch (e) { S.noStore = true; } Object.assign(TS, { auto: true, journal: [], feed: [], sigs: [], plan: null, weeks: [], nav: [], watch: [], scan: '', gate: 0.05, halt: null, peak: 0, coreAt: '', lastRun: 0, start: null, bench: {}, hello: false }); BR.ver = 0; save(); saveTeam(); closeSheet(); go('home'); return toast('已清除，從頭開始');
+    case 'doReset': state = E.newState(now0()); R.setCredit(state.settings.credit); S.queue = []; try { localStorage.removeItem(TKEY); } catch (e) { S.noStore = true; } Object.assign(TS, { auto: true, journal: [], feed: [], sigs: [], plan: null, weeks: [], nav: [], watch: [], scan: '', gate: 0.05, halt: null, peak: 0, monAt: '', mom: null, lastRun: 0, start: null, bench: {}, hello: false }); BR.ver = 0; save(); saveTeam(); closeSheet(); go('home'); return toast('已清除，從頭開始');
     default: return lessonAct(act, id);
   }
 }
