@@ -371,7 +371,7 @@ function cnParse(x) {
   return [sym, { p, ref: ref > 0 ? ref : null, o: +x['19'] || 0, h: +x['12'] || 0, l: +x['13'] || 0, v: Math.round((+x['200013'] || 0) * 1000), t, day: R.dayKey(t), at: now0(), bid: b.length ? b[0][0] : null, ask: a.length ? a[0][0] : null, bk: b.length || a.length ? { b, a } : null }];
 }
 async function cnQuotes(list) {
-  const d = await getJSON('https://ws.api.cnyes.com/ws/api/v1/quote/quotes/' + list.map(cnSym).join(',') + '?column=B,G,K', null, 9000);
+  const d = await getJSON('https://ws.api.cnyes.com/ws/api/v1/quote/quotes/' + list.map(cnSym).join(',') + '?column=B,G,K&_=' + Date.now(), null, 9000);
   if (!d || !Array.isArray(d.data)) throw new Error('bad');
   let n = 0;
   for (const x of d.data) { const r = cnParse(x); if (r) { applyQuote(r[0], r[1]); n++; } }
