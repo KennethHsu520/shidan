@@ -88,8 +88,8 @@ async function main() {
       if (TS.yield || !SY.runnerOk) return { pushed: false, why: TS.yield ? '手機正在使用' : '沒有讀到雲端資料' };
       save(); saveTeam(); syTrack();
       await new Promise((r) => setTimeout(r, 1500));
-      await syPush(false);
-      return { pushed: !SY.err, err: SY.err || null };
+      const pushed = await syFlush(10 * 60000);
+      return { pushed, err: SY.err || null };
     });
     log('結束：', JSON.stringify(fin), JSON.stringify(await page.evaluate(STATUS)));
     log('團隊成績：', JSON.stringify(await page.evaluate(PERF)));

@@ -44,7 +44,7 @@ def px(sym, d):
 
 class Mock:
     def __init__(self, now):
-        self.now = now; self.last = None; self.fm = 0; self.fmMode = 'ok'; self.split = None; self.cn = 'ok'; self.cloud = 'ok'; self.over = {}; self.hits = {}; self.gists = {}; self.patches = 0; self.auth = set(); self.cache = {}
+        self.now = now; self.last = None; self.fm = 0; self.fmMode = 'ok'; self.split = None; self.cn = 'ok'; self.cloud = 'ok'; self.over = {}; self.hits = {}; self.gists = {}; self.patches = 0; self.gh = 0; self.ghLimit = False; self.auth = set(); self.cache = {}
     def today(self): return self.now.date()
     def hist_end(self):
         d = self.today()
@@ -127,7 +127,8 @@ class Mock:
         if u.hostname == 'raw.githubusercontent.com':
             return js(self.day_json()) if self.cloud == 'ok' and u.path.endswith('/tw-data/day.json') else route.fulfill(status=404, headers=H, body='')
         if u.hostname == 'api.github.com':
-            self.auth.add(r.headers.get('authorization', ''))
+            self.auth.add(r.headers.get('authorization', '')); self.gh += 1
+            if self.ghLimit: return js({'message': 'You have exceeded a secondary rate limit.'}, 403, {'Retry-After': '90', 'Access-Control-Expose-Headers': 'ETag, Retry-After, X-RateLimit-Remaining'})
             full = lambda i: {'id': i, 'files': {k: {'content': v, 'truncated': False} for k, v in self.gists[i].items()}}
             if u.path == '/gists' and r.method == 'GET': return js([{'id': i, 'files': {k: {} for k in f}} for i, f in self.gists.items()] if q.get('page', ['1'])[0] == '1' else [])
             if u.path == '/gists' and r.method == 'POST':
@@ -418,6 +419,15 @@ def runner_tests():
     p.pg.close(); q.ev('async () => { await runnerTick(); }')
     check('台股雲端：手機離開後接手', q.wait('() => !TS.yield', 15000))
     check('台股雲端：團隊會做計畫', q.wait('() => TS.plan && BR.kb', 60000), q.ev('() => [DT.last, DT.busy, dataReady()]'))
+    q.ev("() => { E.openPosition(state, { sym: '0050', mode: 'cash', qty: 10, price: S.prices['0050'], reason: 'trend', now: now0(), owner: 'team', src: 'core' }, S.prices); save(); saveTeam(); }")
+    q.ev('async () => { await syFlush(20000); }'); h0 = q.ev('() => syLocal().h')
+    h1 = q.ev("() => { for (const x of state.positions) x.last = (x.last || x.entry) * 1.01; TS.peak += 5; save(); saveTeam(); return syLocal().h; }")
+    check('台股同步：只有價格跳動時不會一直上傳', h0 == h1)
+    m.ghLimit = True; q.ev('() => { E.adjustFunds(state, 777, now0(), S.prices); save(); }'); q.ev('async () => { await syPush(false); }')
+    g0 = m.gh; e = q.ev("async () => { SY.lastPush = 0; syTrack(); await syPush(false); await syPush(false); return [SY.err, SY.until - Date.now()]; }")
+    check('台股同步：GitHub 要求放慢時會停下來等，不說權杖失效', '權杖' not in (e[0] or '') and '自動再試' in (e[0] or '') and 60000 <= e[1] <= 3600000 and m.gh == g0, [e, m.gh - g0])
+    m.ghLimit = False
+    check('台股同步：等完會自動補傳', q.ev('async () => { SY.until = 0; return await syFlush(20000); }') and '777' in json.dumps(m.gists[tw[0]]) and q.ev('() => !SY.err && !SY.failed'), q.ev('() => [SY.err, SY.until]'))
     check('台股雲端：沒有錯誤', not q.errs and not p.errs, (q.errs + p.errs)[:3])
     p.stop()
 

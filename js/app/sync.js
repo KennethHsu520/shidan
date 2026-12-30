@@ -9,20 +9,36 @@ function syLocal() {
   const a = localStorage.getItem(KEY) || '';
   const tm = localStorage.getItem(SY.tkey) || '';
   let ha = a, ht = tm;
-  try { const o = JSON.parse(a); delete o.lastSeen; delete o.lastPrices; delete o.coinCache; delete o.peak; delete o.maxDD; ha = JSON.stringify(o); } catch (e) { ha = a; }
-  try { const o = JSON.parse(tm); if (o) { o.lastRun = Math.floor((o.lastRun || 0) / 600000); ht = JSON.stringify(o); } } catch (e) { ht = tm; }
+  try { const o = JSON.parse(a); delete o.lastSeen; delete o.lastPrices; delete o.coinCache; delete o.peak; delete o.maxDD; for (const p of Array.isArray(o.positions) ? o.positions : []) delete p.last; ha = JSON.stringify(o); } catch (e) { ha = a; }
+  try { const o = JSON.parse(tm); if (o) { o.lastRun = Math.floor((o.lastRun || 0) / 600000); if (SY.vol) for (const k of SY.vol) delete o[k]; ht = JSON.stringify(o); } } catch (e) { ht = tm; }
   return { a, tm, h: fnv(ha + '|' + ht) };
+}
+const syWhy = (e, other) => (e.message === 'auth' ? 'GitHub 權杖失效或權限不足，請重新連線' : e.message === 'limit' ? '存檔太頻繁，GitHub 要我們等一下，' + fHM(SY.until) + ' 會自動再試' : other);
+async function ghSlow(res) {
+  if (res.status !== 403 && res.status !== 429) return false;
+  const ra = Number(res.headers.get('Retry-After')) || 0;
+  const out = res.headers.get('X-RateLimit-Remaining') === '0';
+  let txt = '';
+  if (res.status === 403 && !ra && !out) { try { txt = await res.text(); } catch (e) { txt = ''; } }
+  if (res.status === 403 && !ra && !out && !/rate limit|abuse/i.test(txt)) return false;
+  SY.slow = Math.min(5, (SY.slow || 0) + 1);
+  const reset = out ? (Number(res.headers.get('X-RateLimit-Reset')) || 0) * 1000 - Date.now() : 0;
+  SY.until = Date.now() + Math.min(3600000, Math.max(60000 * Math.pow(2, SY.slow - 1), ra * 1000, reset));
+  return true;
 }
 async function gh(path, opt) {
   const c = syRead();
   if (!c.token) throw new Error('notoken');
+  if ((SY.until || 0) > Date.now()) throw new Error('limit');
   const o = Object.assign({ method: 'GET' }, opt || {});
   o.headers = Object.assign({ Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, o.headers || {});
   const ctl = new AbortController();
   const tm = setTimeout(() => ctl.abort(), 15000);
   try {
     const res = await fetch('https://api.github.com' + path, Object.assign(o, { signal: ctl.signal, cache: 'no-store' }));
+    if (await ghSlow(res)) throw new Error('limit');
     if (res.status === 401 || res.status === 403) throw new Error('auth');
+    if (res.ok && o.method !== 'GET') SY.slow = 0;
     return res;
   } finally { clearTimeout(tm); }
 }
@@ -84,6 +100,7 @@ async function syPush(force) {
   const d = syPayload();
   if (!force && c.pushedH === d.h) return;
   SY.busy = true;
+  SY.lastTry = Date.now();
   try {
     const r = await syFetchRemote(true);
     if (r && typeof r === 'object' && r.h !== d.h && r.h !== c.pushedH && r.t > (c.t || 0)) {
@@ -95,8 +112,8 @@ async function syPush(force) {
     if (!res.ok) throw new Error('http');
     SY.etag = res.headers.get('ETag') || SY.etag;
     const c2 = syRead(); c2.pushedH = d.h; c2.lastOk = Date.now(); syWrite(c2);
-    SY.lastPush = Date.now(); SY.err = null;
-  } catch (e) { SY.err = e.message === 'auth' ? 'GitHub 權杖失效或權限不足，請重新連線' : '同步失敗，等一下會再試'; } finally { SY.busy = false; }
+    SY.lastPush = Date.now(); SY.err = null; SY.failed = false;
+  } catch (e) { SY.failed = true; SY.err = syWhy(e, '同步失敗，等一下會再試'); } finally { SY.busy = false; }
 }
 function syTrack() {
   if (TS.yield) return;
@@ -104,7 +121,8 @@ function syTrack() {
   if (!c.token || !c.gist || !c.ready) return;
   const L0 = syLocal();
   if (L0.h !== c.h) { c.h = L0.h; c.t = Date.now(); syWrite(c); }
-  if (c.pushedH !== c.h && Date.now() - SY.lastPush > 20000) syPush(false);
+  const n = Date.now();
+  if (c.pushedH !== c.h && n - SY.lastPush > (RUNNER ? 60000 : 20000) && (!SY.failed || n - (SY.lastTry || 0) > 60000)) syPush(false);
 }
 async function syPullApply(reason) {
   const c = syRead();
@@ -122,7 +140,7 @@ async function syPullApply(reason) {
     try { sessionStorage.setItem(SY.flag, '1'); } catch (e) { SY.err = null; }
     location.reload();
     return true;
-  } catch (e) { SY.err = e.message === 'auth' ? 'GitHub 權杖失效或權限不足，請重新連線' : '讀不到雲端資料，先用這台的資料'; return false; }
+  } catch (e) { SY.err = syWhy(e, '讀不到雲端資料，先用這台的資料'); return false; }
 }
 async function syBoot() {
   const c = syRead();
@@ -213,6 +231,16 @@ async function syBeat() {
     const res = await gh('/gists/' + c.gist, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { [SY.hbFile]: { content: JSON.stringify({ dev: syDev(), t: Date.now() }) } } }) });
     if (res.ok) SY.lastBeat = Date.now();
   } catch (e) { SY.lastBeat = SY.lastBeat || 0; } finally { SY.beating = false; }
+}
+async function syFlush(ms) {
+  const end = Date.now() + ms;
+  const same = () => syRead().pushedH === syLocal().h;
+  while (!same()) {
+    if (!SY.busy) await syPush(false);
+    if (same() || Date.now() > end || TS.yield) break;
+    await new Promise((r) => setTimeout(r, Math.max(5000, Math.min(120000, (SY.until || 0) - Date.now() + 1000))));
+  }
+  return same();
 }
 async function runnerTick() {
   if (!RUNNER) return;

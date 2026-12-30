@@ -68,7 +68,7 @@ async function boot() {
   setInterval(() => { if (S.dirty && !G.pts.size) { S.dirty = false; tickUI(); } }, 250);
   window.addEventListener('resize', () => { markChart(); drawSpark(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { S.hiddenAt = Date.now(); save(); saveTeam(); SY.lastPush = 0; syTrack(); return; }
+    if (document.hidden) { S.hiddenAt = Date.now(); save(); saveTeam(); SY.lastPush = 0; SY.lastTry = 0; syTrack(); return; }
     if (Date.now() - SY.lastPull > 15000) syPullApply('visible');
     syBeat();
     if (S.mode === 'live' && Live.ws && Live.ws.readyState === 1 && S.hiddenAt && Date.now() - S.hiddenAt > 90000) onLiveReady(S.hiddenAt, false);

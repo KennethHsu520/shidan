@@ -7,7 +7,7 @@ const KEY = NS + 'state';
 const TKEY = NS + 'team';
 const KKEY = NS + 'keys';
 const NKEY = NS + 'nseen';
-const SYNC_CFG = { key: NS + 'sync', tkey: TKEY, shkey: null, flag: NS + 'synced', desc: '搞錢 台股模擬交易同步資料', file: 'gaoqian-tw-sync.json', hbFile: 'gaoqian-tw-hb.json' };
+const SYNC_CFG = { key: NS + 'sync', tkey: TKEY, shkey: null, flag: NS + 'synced', desc: '搞錢 台股模擬交易同步資料', file: 'gaoqian-tw-sync.json', hbFile: 'gaoqian-tw-hb.json', vol: ['peak'] };
 const RUNNER = /[?&]runner=1(&|$)/.test(location.search);
 const IVS = { '1m': ['1分', 1], '5m': ['5分', 5], '15m': ['15分', 15], '1d': ['日', 1440], '1w': ['週', 10080], '1M': ['月', 43200] };
 const WHY = { manual: '手動賣出', sl: '停損出場', tp: '停利出場', liq: '維持率不足斷頭', time: '時間到出場', plan: '團隊計畫出場', core: '核心調整', rot: '月輪動換股' };

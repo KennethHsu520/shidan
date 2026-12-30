@@ -232,7 +232,7 @@ async function boot() {
   setInterval(() => { if (S.softDirty && !S.sheetKind) { S.softDirty = false; softRender(); } }, 2500);
   window.addEventListener('resize', () => { markChart(); drawLines(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { save(); saveTeam(); SY.lastPush = 0; syTrack(); return; }
+    if (document.hidden) { save(); saveTeam(); SY.lastPush = 0; SY.lastTry = 0; syTrack(); return; }
     if (Date.now() - SY.lastPull > 15000) syPullApply('visible');
     syBeat();
     S.qLast = 0;
